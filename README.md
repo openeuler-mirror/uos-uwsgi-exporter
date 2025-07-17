@@ -1,37 +1,67 @@
-# uos-uwsgi-exporter
+# uos_uwsgi_exporter
 
-#### 介绍
-A Prometheus exporter for uwsgi.
+一个用于监控uWSGI应用服务器的Prometheus导出器，支持从uWSGI实例收集性能指标和统计信息。
 
-#### 软件架构
-软件架构说明
+## 功能特性
 
+- **多协议支持**: 支持Unix socket和TCP连接方式
+- **Prometheus集成**: 将uWSGI指标转换为Prometheus格式
+- **健康检查**: 提供健康检查接口
+- **配置灵活**: 支持命令行参数和配置文件
+- **优雅关闭**: 支持信号处理和优雅关闭
+- **限流保护**: 内置限流中间件
 
-#### 安装教程
+## 收集的指标
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+- `uwsgi_listen_queue`: 监听队列长度
+- `uwsgi_listen_queue_errors`: 监听队列错误数
+- `uwsgi_worker_requests`: Worker处理的请求数
+- `uwsgi_worker_exceptions`: Worker异常数
+- `uwsgi_app_requests`: 应用处理的请求数
 
-#### 使用说明
+## 项目架构
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+```
+uos_uwsgi_exporter/
+├── main.go                 # 程序入口
+├── exporter.go             # 导出器主逻辑
+├── config/                 # 配置管理
+├── internal/               # 内部包
+│   ├── server/            # HTTP服务器
+│   ├── exporter/          # 导出器核心
+│   └── metrics/           # 指标收集和解析
+├── pkg/                   # 公共包
+│   ├── logger/           # 日志管理
+│   ├── ratelimit/        # 限流中间件
+│   └── utils/            # 工具函数
+└── test/                 # 测试文件
+```
 
-#### 参与贡献
+## 快速开始
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+### 构建项目
+```bash
+make build
+```
 
+### 运行项目
+```bash
+./build/bin/uwsgi-exporter -c config/uwsgi-exporter.yaml
+```
 
-#### 特技
+### 访问指标
+- 指标页面: http://localhost:9070/metrics
+- 健康检查: http://localhost:9070/healthz
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+## 配置说明
+
+配置文件支持以下选项：
+- `address`: 监听地址
+- `port`: 监听端口
+- `metricsPath`: 指标路径
+- `sockets`: uWSGI socket配置
+- `socket_types`: socket类型配置
+
+## 许可证
+
+MIT License 
