@@ -1,0 +1,34 @@
+# uos_uwsgi_exporter 配置文件示例
+
+# 服务器配置
+server:
+  address: "0.0.0.0"
+  port: 9070
+  metrics_path: "/metrics"
+
+# uWSGI socket 配置
+uwsgi:
+  sockets:
+    - "/tmp/uwsgi.sock"
+    - "127.0.0.1:8000"
+    - "/var/run/uwsgi/app.sock"
+  
+  socket_types:
+    "/tmp/uwsgi.sock": "unix"
+    "127.0.0.1:8000": "tcp"
+    "/var/run/uwsgi/app.sock": "unix"
+
+# 日志配置
+logging:
+  level: "info"
+  file: "/var/log/uwsgi-exporter.log"
+
+# 限流配置
+rate_limit:
+  requests_per_second: 100
+
+# 连接配置
+connection:
+  timeout: "30s"
+  retry_attempts: 3
+  retry_delay: "1s" 

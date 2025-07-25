@@ -1,10 +1,14 @@
 package config
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Config 配置结构体
@@ -59,15 +63,47 @@ func ParseFlags() *Config {
 	// 设置默认 socket 类型
 	cfg.SocketTypes = make(map[string]string)
 
-	// 加载配置文件（如果指定）
-	if cfg.ConfigFile != "" {
-		if err := cfg.loadFromFile(); err != nil {
-			fmt.Printf("Error loading config file: %v\n", err)
-			os.Exit(1)
-		}
+	// 加载配置文件
+	if err := cfg.loadConfiguration(); err != nil {
+		fmt.Printf("Error loading configuration: %v\n", err)
+		os.Exit(1)
 	}
 
 	return cfg
+}
+
+// loadConfiguration 加载配置，优先从命令行指定的配置文件，否则从默认配置文件
+func (c *Config) loadConfiguration() error {
+	// 如果命令行指定了配置文件，优先使用
+	if c.ConfigFile != "" {
+		return c.loadFromFile(c.ConfigFile)
+	}
+
+	// 检查是否有命令行参数覆盖了默认值
+	hasCustomArgs := c.hasCustomArguments()
+
+	// 如果没有自定义参数，尝试从默认配置文件加载
+	if !hasCustomArgs {
+		defaultConfigPath := "config/example.yaml"
+		if err := c.loadFromFile(defaultConfigPath); err != nil {
+			// 如果默认配置文件不存在或读取失败，使用默认值
+			fmt.Printf("Warning: Could not load default config file %s: %v\n", defaultConfigPath, err)
+			return nil
+		}
+		fmt.Printf("Info: Loaded configuration from %s\n", defaultConfigPath)
+	}
+
+	return nil
+}
+
+// hasCustomArguments 检查是否有命令行参数覆盖了默认值
+func (c *Config) hasCustomArguments() bool {
+	// 检查是否有非默认值的参数
+	if c.Address != "0.0.0.0" || c.Port != 9070 || c.MetricsPath != "/metrics" ||
+		c.LogLevel != "info" || c.RateLimit != 100 || len(c.Sockets) > 0 {
+		return true
+	}
+	return false
 }
 
 // parseCommaSeparated 解析逗号分隔的字符串
@@ -86,9 +122,185 @@ func parseCommaSeparated(s string) []string {
 }
 
 // loadFromFile 从文件加载配置
-func (c *Config) loadFromFile() error {
-	// TODO: 实现配置文件加载逻辑
-	// 这里可以支持 YAML 或 JSON 格式的配置文件
+func (c *Config) loadFromFile(filePath string) error {
+	// 检查文件是否存在
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		return fmt.Errorf("config file not found: %s", filePath)
+	}
+
+	// 读取文件内容
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to read config file: %w", err)
+	}
+
+	// 根据文件扩展名决定解析方式
+	ext := strings.ToLower(filepath.Ext(filePath))
+	switch ext {
+	case ".yaml", ".yml":
+		return c.loadFromYAML(content)
+	case ".json":
+		return c.loadFromJSON(content)
+	default:
+		return fmt.Errorf("unsupported config file format: %s (supported: .yaml, .yml, .json)", ext)
+	}
+}
+
+// loadFromYAML 从YAML内容加载配置
+func (c *Config) loadFromYAML(content []byte) error {
+	var configData map[string]interface{}
+	if err := yaml.Unmarshal(content, &configData); err != nil {
+		return fmt.Errorf("failed to parse YAML config: %w", err)
+	}
+
+	return c.applyConfigData(configData)
+}
+
+// loadFromJSON 从JSON内容加载配置
+func (c *Config) loadFromJSON(content []byte) error {
+	var configData map[string]interface{}
+	if err := json.Unmarshal(content, &configData); err != nil {
+		return fmt.Errorf("failed to parse JSON config: %w", err)
+	}
+
+	return c.applyConfigData(configData)
+}
+
+// applyConfigData 应用配置数据到Config结构体
+func (c *Config) applyConfigData(data map[string]interface{}) error {
+	// 处理服务器配置
+	if server, ok := data["server"].(map[string]interface{}); ok {
+		if v, ok := server["address"].(string); ok && v != "" {
+			c.Address = v
+		}
+		if v, ok := server["port"]; ok {
+			switch port := v.(type) {
+			case int:
+				if port > 0 {
+					c.Port = port
+				}
+			case float64:
+				if port > 0 {
+					c.Port = int(port)
+				}
+			}
+		}
+		if v, ok := server["metrics_path"].(string); ok && v != "" {
+			c.MetricsPath = v
+		}
+	}
+
+	// 处理uWSGI配置
+	if uwsgi, ok := data["uwsgi"].(map[string]interface{}); ok {
+		if v, ok := uwsgi["sockets"].([]interface{}); ok {
+			var sockets []string
+			for _, socket := range v {
+				if s, ok := socket.(string); ok && s != "" {
+					sockets = append(sockets, s)
+				}
+			}
+			if len(sockets) > 0 {
+				c.Sockets = sockets
+			}
+		}
+
+		if v, ok := uwsgi["socket_types"].(map[string]interface{}); ok {
+			if c.SocketTypes == nil {
+				c.SocketTypes = make(map[string]string)
+			}
+			for socket, socketType := range v {
+				if s, ok := socketType.(string); ok {
+					c.SocketTypes[socket] = s
+				}
+			}
+		}
+	}
+
+	// 处理日志配置
+	if logging, ok := data["logging"].(map[string]interface{}); ok {
+		if v, ok := logging["level"].(string); ok && v != "" {
+			c.LogLevel = v
+		}
+		if v, ok := logging["file"].(string); ok && v != "" {
+			c.LogFile = v
+		}
+	}
+
+	// 处理限流配置
+	if rateLimit, ok := data["rate_limit"].(map[string]interface{}); ok {
+		if v, ok := rateLimit["requests_per_second"]; ok {
+			switch rps := v.(type) {
+			case int:
+				if rps > 0 {
+					c.RateLimit = rps
+				}
+			case float64:
+				if rps > 0 {
+					c.RateLimit = int(rps)
+				}
+			}
+		}
+	}
+
+	// 兼容旧格式的直接配置
+	if v, ok := data["address"].(string); ok && v != "" {
+		c.Address = v
+	}
+	if v, ok := data["port"]; ok {
+		switch port := v.(type) {
+		case int:
+			if port > 0 {
+				c.Port = port
+			}
+		case float64:
+			if port > 0 {
+				c.Port = int(port)
+			}
+		}
+	}
+	if v, ok := data["metrics_path"].(string); ok && v != "" {
+		c.MetricsPath = v
+	}
+	if v, ok := data["log_level"].(string); ok && v != "" {
+		c.LogLevel = v
+	}
+	if v, ok := data["log_file"].(string); ok && v != "" {
+		c.LogFile = v
+	}
+	if v, ok := data["rate_limit"]; ok {
+		switch rateLimit := v.(type) {
+		case int:
+			if rateLimit > 0 {
+				c.RateLimit = rateLimit
+			}
+		case float64:
+			if rateLimit > 0 {
+				c.RateLimit = int(rateLimit)
+			}
+		}
+	}
+	if v, ok := data["sockets"].([]interface{}); ok {
+		var sockets []string
+		for _, socket := range v {
+			if s, ok := socket.(string); ok && s != "" {
+				sockets = append(sockets, s)
+			}
+		}
+		if len(sockets) > 0 {
+			c.Sockets = sockets
+		}
+	}
+	if v, ok := data["socket_types"].(map[string]interface{}); ok {
+		if c.SocketTypes == nil {
+			c.SocketTypes = make(map[string]string)
+		}
+		for socket, socketType := range v {
+			if s, ok := socketType.(string); ok {
+				c.SocketTypes[socket] = s
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -102,5 +314,48 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("no uWSGI sockets configured")
 	}
 
+	// 验证日志级别
+	validLogLevels := map[string]bool{
+		"debug": true,
+		"info":  true,
+		"warn":  true,
+		"error": true,
+	}
+	if !validLogLevels[c.LogLevel] {
+		return fmt.Errorf("invalid log level: %s", c.LogLevel)
+	}
+
+	// 验证限流配置
+	if c.RateLimit <= 0 {
+		return fmt.Errorf("rate limit must be positive: %d", c.RateLimit)
+	}
+
 	return nil
+}
+
+// GetConfigSummary 获取配置摘要信息
+func (c *Config) GetConfigSummary() string {
+	return fmt.Sprintf(
+		"Address: %s, Port: %d, MetricsPath: %s, LogLevel: %s, RateLimit: %d, Sockets: %v",
+		c.Address, c.Port, c.MetricsPath, c.LogLevel, c.RateLimit, c.Sockets,
+	)
+}
+
+// HasSocketType 检查指定socket是否有类型配置
+func (c *Config) HasSocketType(socket string) bool {
+	_, exists := c.SocketTypes[socket]
+	return exists
+}
+
+// GetSocketType 获取指定socket的类型，如果没有配置则返回默认类型
+func (c *Config) GetSocketType(socket string) string {
+	if socketType, exists := c.SocketTypes[socket]; exists {
+		return socketType
+	}
+
+	// 根据socket路径判断默认类型
+	if strings.HasPrefix(socket, "/") || strings.HasPrefix(socket, "./") {
+		return "unix"
+	}
+	return "tcp"
 }
