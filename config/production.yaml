@@ -1,0 +1,39 @@
+# uWSGI Exporter 生产环境配置文件
+# 请根据您的生产环境进行适当修改
+
+# 服务器配置
+server:
+  address: "0.0.0.0"  # 生产环境监听所有接口
+  port: 9070
+  metrics_path: "/metrics"
+
+# uWSGI socket 配置
+uwsgi:
+  # 生产环境的 uWSGI socket 配置
+  sockets:
+    - "/var/run/uwsgi/app1.sock"  # 应用1的 socket
+    - "/var/run/uwsgi/app2.sock"  # 应用2的 socket
+    - "127.0.0.1:8001"           # 应用3的 TCP socket
+    - "127.0.0.1:8002"           # 应用4的 TCP socket
+  
+  # 明确指定 socket 类型
+  socket_types:
+    "/var/run/uwsgi/app1.sock": "unix"
+    "/var/run/uwsgi/app2.sock": "unix"
+    "127.0.0.1:8001": "tcp"
+    "127.0.0.1:8002": "tcp"
+
+# 日志配置
+logging:
+  level: "info"  # 生产环境使用 info 级别
+  file: "/var/log/uwsgi-exporter.log"  # 生产环境必须指定日志文件
+
+# 限流配置
+rate_limit:
+  requests_per_second: 200  # 生产环境可以设置较高的限制
+
+# 连接配置
+connection:
+  timeout: "30s"        # 连接超时时间
+  retry_attempts: 3     # 重试次数
+  retry_delay: "1s"     # 重试延迟 
