@@ -68,7 +68,14 @@ rate_limit:
 	tmpFile.Close()
 
 	// 测试配置加载
-	cfg := &Config{ConfigFile: tmpFile.Name()}
+	cfg := &Config{
+		Address:     "0.0.0.0",
+		Port:        9070,
+		MetricsPath: "/metrics",
+		LogLevel:    "info",
+		RateLimit:   100,
+		ConfigFile:  tmpFile.Name(),
+	}
 	if err := cfg.loadFromFile(tmpFile.Name()); err != nil {
 		t.Fatalf("Failed to load config: %v", err)
 	}
@@ -134,7 +141,14 @@ func TestLoadFromJSON(t *testing.T) {
 	tmpFile.Close()
 
 	// 测试配置加载
-	cfg := &Config{ConfigFile: tmpFile.Name()}
+	cfg := &Config{
+		Address:     "0.0.0.0",
+		Port:        9070,
+		MetricsPath: "/metrics",
+		LogLevel:    "info",
+		RateLimit:   100,
+		ConfigFile:  tmpFile.Name(),
+	}
 	if err := cfg.loadFromFile(tmpFile.Name()); err != nil {
 		t.Fatalf("Failed to load config: %v", err)
 	}
@@ -183,7 +197,14 @@ socket_types:
 	tmpFile.Close()
 
 	// 测试配置加载
-	cfg := &Config{ConfigFile: tmpFile.Name()}
+	cfg := &Config{
+		Address:     "0.0.0.0",
+		Port:        9070,
+		MetricsPath: "/metrics",
+		LogLevel:    "info",
+		RateLimit:   100,
+		ConfigFile:  tmpFile.Name(),
+	}
 	if err := cfg.loadFromFile(tmpFile.Name()); err != nil {
 		t.Fatalf("Failed to load config: %v", err)
 	}
@@ -542,7 +563,14 @@ uwsgi:
 	}
 	tmpFile.Close()
 
-	cfg := &Config{ConfigFile: tmpFile.Name()}
+	cfg := &Config{
+		Address:     "0.0.0.0",
+		Port:        9070,
+		MetricsPath: "/metrics",
+		LogLevel:    "info",
+		RateLimit:   100,
+		ConfigFile:  tmpFile.Name(),
+	}
 	if err := cfg.loadConfiguration(); err != nil {
 		t.Fatalf("Failed to load configuration: %v", err)
 	}
