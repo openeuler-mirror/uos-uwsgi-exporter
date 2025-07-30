@@ -30,6 +30,21 @@ uWSGI Exporter 提供了灵活的配置方式，支持命令行参数、配置�
 ./uos_uwsgi_exporter
 ```
 
+### 4. 混合配置（新功能）
+
+支持命令行参数与默认配置文件混合使用：
+
+```bash
+# 使用默认配置，但覆盖端口
+./uos_uwsgi_exporter -port 8080
+
+# 使用默认配置，但覆盖多个参数
+./uos_uwsgi_exporter -address 127.0.0.1 -log-level debug
+
+# 强制加载默认配置
+./uos_uwsgi_exporter -load-default
+```
+
 ## 配置文件格式
 
 ### YAML 格式（推荐）
@@ -108,6 +123,21 @@ rate_limit:
 |------|------|--------|------|
 | `requests_per_second` | int | 100 | 每秒请求限制 |
 
+### 命令行参数
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `-address` | string | "0.0.0.0" | 监听地址 |
+| `-port` | int | 9070 | 监听端口 |
+| `-metrics-path` | string | "/metrics" | Prometheus 指标路径 |
+| `-config` | string | "" | 配置文件路径 |
+| `-sockets` | string | "" | uWSGI socket 列表，逗号分隔 |
+| `-log-level` | string | "info" | 日志级别 |
+| `-log-file` | string | "" | 日志文件路径 |
+| `-rate-limit` | int | 100 | 每秒请求限制 |
+| `-load-default` | bool | false | 强制加载默认配置文件 |
+| `-version` | bool | false | 显示版本信息 |
+
 ## 环境配置示例
 
 ### 开发环境
@@ -150,6 +180,19 @@ logging:
 
 rate_limit:
   requests_per_second: 200
+```
+
+### 混合配置环境
+
+```bash
+# 使用默认配置，但覆盖特定参数
+./uos_uwsgi_exporter -port 8080 -address 127.0.0.1
+
+# 使用默认配置，但覆盖日志级别和限流
+./uos_uwsgi_exporter -log-level debug -rate-limit 50
+
+# 使用默认配置，但覆盖socket
+./uos_uwsgi_exporter -sockets "/tmp/custom.sock,/tmp/another.sock"
 ```
 
 ### Docker 环境

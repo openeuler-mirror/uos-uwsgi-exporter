@@ -62,6 +62,13 @@ uWSGI Exporter 支持多种配置方式，按优先级从高到低：
 3. **默认配置文件**（`config/example.yaml`）
 4. **程序默认值**（最低优先级）
 
+#### 混合配置支持
+
+程序现在支持**混合配置**功能：
+- 当有命令行参数时，会自动加载默认配置文件
+- 命令行参数会覆盖配置文件中的对应值
+- 未指定的参数使用配置文件中的值
+
 ### 命令行参数
 
 | 参数 | 类型 | 默认值 | 说明 |
@@ -75,6 +82,7 @@ uWSGI Exporter 支持多种配置方式，按优先级从高到低：
 | `-log-file` | string | "" | 日志文件路径 |
 | `-rate-limit` | int | 100 | 每秒请求限制 |
 | `-version` | bool | false | 显示版本信息 |
+| `-load-default` | bool | false | 强制加载默认配置文件 |
 
 ### 配置文件格式
 
@@ -199,6 +207,21 @@ Info: Loaded configuration from config/example.yaml
 ```bash
 # 直接使用命令行参数
 ./uos_uwsgi_exporter -sockets "/tmp/test.sock" -port 9090
+```
+
+#### 混合配置示例
+```bash
+# 使用默认配置，但覆盖端口
+./uos_uwsgi_exporter -port 8080
+
+# 使用默认配置，但覆盖地址和日志级别
+./uos_uwsgi_exporter -address 127.0.0.1 -log-level debug
+
+# 强制加载默认配置（即使没有命令行参数）
+./uos_uwsgi_exporter -load-default
+
+# 混合配置：使用默认配置，但覆盖多个参数
+./uos_uwsgi_exporter -port 8080 -address 127.0.0.1 -log-level debug
 ```
 
 ### 配置文件示例

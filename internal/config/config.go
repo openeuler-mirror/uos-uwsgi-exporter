@@ -18,6 +18,7 @@ type Config struct {
 	MetricsPath string
 	ConfigFile  string
 	ShowVersion bool
+	LoadDefault bool // 是否强制加载默认配置文件
 
 	// uWSGI 配置
 	Sockets     []string
@@ -41,6 +42,7 @@ func ParseFlags() *Config {
 	flag.StringVar(&cfg.MetricsPath, "metrics-path", "/metrics", "指标路径")
 	flag.StringVar(&cfg.ConfigFile, "config", "", "配置文件路径")
 	flag.BoolVar(&cfg.ShowVersion, "version", false, "显示版本信息")
+	flag.BoolVar(&cfg.LoadDefault, "load-default", false, "强制加载默认配置文件")
 
 	// 日志配置
 	flag.StringVar(&cfg.LogLevel, "log-level", "info", "日志级别")
@@ -72,18 +74,17 @@ func ParseFlags() *Config {
 	return cfg
 }
 
-// loadConfiguration 加载配置，优先从命令行指定的配置文件，否则从默认配置文件
+// loadConfiguration 加载配置，支持混合配置
 func (c *Config) loadConfiguration() error {
 	// 如果命令行指定了配置文件，优先使用
 	if c.ConfigFile != "" {
 		return c.loadFromFile(c.ConfigFile)
 	}
 
-	// 检查是否有命令行参数覆盖了默认值
-	hasCustomArgs := c.hasCustomArguments()
+	// 检查是否需要加载默认配置文件
+	shouldLoadDefault := c.shouldLoadDefaultConfig()
 
-	// 如果没有自定义参数，尝试从默认配置文件加载
-	if !hasCustomArgs {
+	if shouldLoadDefault {
 		defaultConfigPath := "config/example.yaml"
 		if err := c.loadFromFile(defaultConfigPath); err != nil {
 			// 如果默认配置文件不存在或读取失败，使用默认值
@@ -94,6 +95,12 @@ func (c *Config) loadConfiguration() error {
 	}
 
 	return nil
+}
+
+// shouldLoadDefaultConfig 检查是否应该加载默认配置文件
+func (c *Config) shouldLoadDefaultConfig() bool {
+	// 总是尝试加载默认配置文件，让命令行参数覆盖配置文件中的值
+	return true
 }
 
 // hasCustomArguments 检查是否有命令行参数覆盖了默认值
@@ -166,14 +173,14 @@ func (c *Config) loadFromJSON(content []byte) error {
 	return c.applyConfigData(configData)
 }
 
-// applyConfigData 应用配置数据到Config结构体
+// applyConfigData 应用配置数据到Config结构体，支持混合配置
 func (c *Config) applyConfigData(data map[string]interface{}) error {
 	// 处理服务器配置
 	if server, ok := data["server"].(map[string]interface{}); ok {
-		if v, ok := server["address"].(string); ok && v != "" {
+		if v, ok := server["address"].(string); ok && v != "" && c.Address == "0.0.0.0" {
 			c.Address = v
 		}
-		if v, ok := server["port"]; ok {
+		if v, ok := server["port"]; ok && c.Port == 9070 {
 			switch port := v.(type) {
 			case int:
 				if port > 0 {
@@ -185,14 +192,14 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 				}
 			}
 		}
-		if v, ok := server["metrics_path"].(string); ok && v != "" {
+		if v, ok := server["metrics_path"].(string); ok && v != "" && c.MetricsPath == "/metrics" {
 			c.MetricsPath = v
 		}
 	}
 
 	// 处理uWSGI配置
 	if uwsgi, ok := data["uwsgi"].(map[string]interface{}); ok {
-		if v, ok := uwsgi["sockets"].([]interface{}); ok {
+		if v, ok := uwsgi["sockets"].([]interface{}); ok && len(c.Sockets) == 0 {
 			var sockets []string
 			for _, socket := range v {
 				if s, ok := socket.(string); ok && s != "" {
@@ -218,17 +225,17 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 
 	// 处理日志配置
 	if logging, ok := data["logging"].(map[string]interface{}); ok {
-		if v, ok := logging["level"].(string); ok && v != "" {
+		if v, ok := logging["level"].(string); ok && v != "" && c.LogLevel == "info" {
 			c.LogLevel = v
 		}
-		if v, ok := logging["file"].(string); ok && v != "" {
+		if v, ok := logging["file"].(string); ok && v != "" && c.LogFile == "" {
 			c.LogFile = v
 		}
 	}
 
 	// 处理限流配置
 	if rateLimit, ok := data["rate_limit"].(map[string]interface{}); ok {
-		if v, ok := rateLimit["requests_per_second"]; ok {
+		if v, ok := rateLimit["requests_per_second"]; ok && c.RateLimit == 100 {
 			switch rps := v.(type) {
 			case int:
 				if rps > 0 {
@@ -243,10 +250,10 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 	}
 
 	// 兼容旧格式的直接配置
-	if v, ok := data["address"].(string); ok && v != "" {
+	if v, ok := data["address"].(string); ok && v != "" && c.Address == "0.0.0.0" {
 		c.Address = v
 	}
-	if v, ok := data["port"]; ok {
+	if v, ok := data["port"]; ok && c.Port == 9070 {
 		switch port := v.(type) {
 		case int:
 			if port > 0 {
@@ -258,16 +265,16 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 			}
 		}
 	}
-	if v, ok := data["metrics_path"].(string); ok && v != "" {
+	if v, ok := data["metrics_path"].(string); ok && v != "" && c.MetricsPath == "/metrics" {
 		c.MetricsPath = v
 	}
-	if v, ok := data["log_level"].(string); ok && v != "" {
+	if v, ok := data["log_level"].(string); ok && v != "" && c.LogLevel == "info" {
 		c.LogLevel = v
 	}
-	if v, ok := data["log_file"].(string); ok && v != "" {
+	if v, ok := data["log_file"].(string); ok && v != "" && c.LogFile == "" {
 		c.LogFile = v
 	}
-	if v, ok := data["rate_limit"]; ok {
+	if v, ok := data["rate_limit"]; ok && c.RateLimit == 100 {
 		switch rateLimit := v.(type) {
 		case int:
 			if rateLimit > 0 {
@@ -279,7 +286,7 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 			}
 		}
 	}
-	if v, ok := data["sockets"].([]interface{}); ok {
+	if v, ok := data["sockets"].([]interface{}); ok && len(c.Sockets) == 0 {
 		var sockets []string
 		for _, socket := range v {
 			if s, ok := socket.(string); ok && s != "" {
