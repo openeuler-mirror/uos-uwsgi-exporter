@@ -1,0 +1,24 @@
+# uWSGI Exporter 快速开始配置文件
+# 复制此文件并根据您的环境进行修改
+
+# 服务器配置
+server:
+  address: "127.0.0.1"  # 开发环境建议使用 127.0.0.1
+  port: 9070
+  metrics_path: "/metrics"
+
+# uWSGI socket 配置
+uwsgi:
+  # 根据您的 uWSGI 配置修改这些 socket 路径
+  sockets:
+    - "/tmp/uwsgi.sock"  # 修改为您的 uWSGI socket 路径
+    # - "127.0.0.1:8000"  # 取消注释并修改为您的 TCP socket
+
+# 日志配置
+logging:
+  level: "debug"  # 开发环境使用 debug 级别
+  # file: "/tmp/uwsgi-exporter.log"  # 开发环境可以注释掉，输出到控制台
+
+# 限流配置
+rate_limit:
+  requests_per_second: 50  # 开发环境可以设置较低的限制 

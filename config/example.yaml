@@ -1,18 +1,21 @@
-# uos_uwsgi_exporter 配置文件示例
+# uWSGI Exporter 默认配置文件
+# 当命令行未提供参数时，程序会自动加载此文件
 
 # 服务器配置
 server:
-  address: "0.0.0.0"
-  port: 9070
-  metrics_path: "/metrics"
+  address: "0.0.0.0"    # 监听地址
+  port: 9070            # 监听端口
+  metrics_path: "/metrics"  # Prometheus 指标路径
 
 # uWSGI socket 配置
 uwsgi:
+  # uWSGI socket 列表
   sockets:
-    - "/tmp/uwsgi.sock"
-    - "127.0.0.1:8000"
-    - "/var/run/uwsgi/app.sock"
+    - "/tmp/uwsgi.sock"           # Unix socket
+    - "127.0.0.1:8000"           # TCP socket
+    - "/var/run/uwsgi/app.sock"  # 另一个 Unix socket
   
+  # socket 类型配置（可选，系统会自动检测）
   socket_types:
     "/tmp/uwsgi.sock": "unix"
     "127.0.0.1:8000": "tcp"
@@ -20,15 +23,15 @@ uwsgi:
 
 # 日志配置
 logging:
-  level: "info"
-  file: "/var/log/uwsgi-exporter.log"
+  level: "info"  # 日志级别: debug, info, warn, error
+  file: "/var/log/uwsgi-exporter.log"  # 日志文件路径（可选）
 
 # 限流配置
 rate_limit:
-  requests_per_second: 100
+  requests_per_second: 100  # 每秒请求限制
 
-# 连接配置
+# 连接配置（可选）
 connection:
-  timeout: "30s"
-  retry_attempts: 3
-  retry_delay: "1s" 
+  timeout: "30s"        # 连接超时时间
+  retry_attempts: 3     # 重试次数
+  retry_delay: "1s"     # 重试延迟 
