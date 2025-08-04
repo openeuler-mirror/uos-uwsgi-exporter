@@ -52,7 +52,7 @@ func EnsureDir(path string) error {
 func GetConfigDir() string {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return "/etc/uwsgi-exporter"
+		return "/etc/uwsgi_exporter"
 	}
 	return filepath.Join(homeDir, ".uwsgi-exporter")
 }

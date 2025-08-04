@@ -1,11 +1,15 @@
 # 构建阶段
-FROM golang:1.21-alpine AS builder
+FROM docker.1ms.run/library/golang:1.22-alpine AS builder
 
 # 设置工作目录
 WORKDIR /app
 
 # 安装必要的包
 RUN apk add --no-cache git make
+
+# 设置Go代理
+ENV GOPROXY=https://goproxy.cn,direct
+ENV GOSUMDB=sum.golang.google.cn
 
 # 复制 go mod 文件
 COPY go.mod go.sum ./
@@ -20,7 +24,7 @@ COPY . .
 RUN make build
 
 # 运行阶段
-FROM alpine:latest
+FROM docker.1ms.run/library/alpine:latest
 
 # 安装 ca-certificates 用于 HTTPS 请求
 RUN apk --no-cache add ca-certificates
@@ -36,8 +40,8 @@ WORKDIR /app
 COPY --from=builder /app/build/bin/uos_uwsgi_exporter .
 
 # 创建配置目录
-RUN mkdir -p /etc/uwsgi-exporter && \
-    chown -R appuser:appgroup /app /etc/uwsgi-exporter
+RUN mkdir -p /etc/uwsgi_exporter && \
+    chown -R appuser:appgroup /app /etc/uwsgi_exporter
 
 # 切换到非 root 用户
 USER appuser
