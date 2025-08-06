@@ -1,0 +1,12 @@
+[Unit]
+Description=uWSGI Exporter
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/uos_uwsgi_exporter -config /etc/uwsgi_exporter/config.yaml
+Restart=always
+
+[Install]
+WantedBy=multi-user.target 
