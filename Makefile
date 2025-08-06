@@ -26,6 +26,8 @@ build: $(BUILD_DIR)/bin
 .PHONY: install
 install: build
 	cp $(BINARY_PATH) /usr/local/bin/
+	mkdir -p /etc/uwsgi_exporter
+	cp config/example.yaml /etc/uwsgi_exporter/config.yaml
 
 # 运行测试
 .PHONY: test
