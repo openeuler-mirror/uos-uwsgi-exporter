@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -169,7 +170,7 @@ func TestMiddleware(t *testing.T) {
 		t.Errorf("Expected status %d for rate limited request, got %d", http.StatusTooManyRequests, w.Code)
 	}
 
-	if w.Body.String() != "Too Many Requests" {
+	if strings.TrimSpace(w.Body.String()) != "Too Many Requests" {
 		t.Errorf("Expected body 'Too Many Requests', got '%s'", w.Body.String())
 	}
 }
