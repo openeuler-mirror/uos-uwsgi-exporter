@@ -376,4 +376,5 @@ WantedBy=multi-user.target
 
 ## 许可证
 
-MIT License 
+// SPDX-FileCopyrightText: 2025 UnionTech Software Technology Co., Ltd.
+// SPDX-License-Identifier: MIT
