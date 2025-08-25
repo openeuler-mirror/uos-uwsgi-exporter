@@ -101,10 +101,8 @@ def handle_exception(e):
         'exception_count': exception_count
     }), 500
 
-@app.before_first_request
-def before_first_request():
-    """第一个请求前的初始化"""
-    app.start_time = time.time()
+# 初始化启动时间
+app.start_time = time.time()
 
 if __name__ == '__main__':
     # 开发模式运行
