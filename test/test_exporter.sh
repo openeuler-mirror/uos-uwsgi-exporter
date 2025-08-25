@@ -15,7 +15,7 @@ NC='\033[0m' # No Color
 # 配置
 EXPORTER_PORT=9070
 UWSGI_PORT=8080
-UWSGI_SOCKET="/tmp/uwsgi_test.sock"
+UWSGI_SOCKET="/tmp/uwsgi_stats.sock"
 TEST_APP_URL="http://localhost:${UWSGI_PORT}"
 EXPORTER_URL="http://localhost:${EXPORTER_PORT}"
 
@@ -81,7 +81,7 @@ start_uwsgi() {
     log_info "启动 uWSGI 测试应用..."
     
     # 检查是否已经在运行
-    if pgrep -f "uwsgi.*uwsgi_test" > /dev/null; then
+    if pgrep -f "uwsgi.*uwsgi.ini" > /dev/null; then
         log_warning "uWSGI 测试应用已在运行"
         return 0
     fi
@@ -94,7 +94,7 @@ start_uwsgi() {
     sleep 3
     
     # 检查是否启动成功
-    if ! pgrep -f "uwsgi.*uwsgi_test" > /dev/null; then
+    if ! pgrep -f "uwsgi.*uwsgi.ini" > /dev/null; then
         log_error "uWSGI 启动失败"
         cat /tmp/uwsgi_daemon.log
         exit 1
@@ -157,7 +157,7 @@ test_stats_interface() {
     fi
     
     # 测试 HTTP 统计接口
-    if curl -s "${TEST_APP_URL}/stats" | grep -q "request_count"; then
+    if curl -s "${TEST_APP_URL}/api/stats" | grep -q "request_count"; then
         log_success "HTTP 统计接口访问成功"
     else
         log_error "HTTP 统计接口访问失败"
@@ -268,8 +268,8 @@ cleanup() {
     fi
     
     # 停止 uWSGI
-    if pgrep -f "uwsgi.*uwsgi_test" > /dev/null; then
-        pkill -f "uwsgi.*uwsgi_test"
+    if pgrep -f "uwsgi.*uwsgi.ini" > /dev/null; then
+        pkill -f "uwsgi.*uwsgi.ini"
         log_info "已停止 uWSGI 测试应用"
     fi
     
