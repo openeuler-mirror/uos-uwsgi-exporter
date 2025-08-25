@@ -689,18 +689,29 @@ func (c *Collector) collectCacheMetrics(stats *uWSGIStats, socket string, ch cha
 
 // collectLockMetrics 收集锁指标
 func (c *Collector) collectLockMetrics(stats *uWSGIStats, socket string, ch chan<- prometheus.Metric) {
-	for lockName, lockData := range stats.Locks {
+	for i, lockData := range stats.Locks {
 		if lockMap, ok := lockData.(map[string]interface{}); ok {
-			// 锁数量
-			if count, exists := lockMap["count"]; exists {
-				if countFloat, ok := count.(float64); ok {
+			// 遍历锁映射中的每个锁
+			for lockName, lockValue := range lockMap {
+				if lockFloat, ok := lockValue.(float64); ok {
 					ch <- prometheus.MustNewConstMetric(
 						c.locksCount,
 						prometheus.GaugeValue,
-						countFloat,
+						lockFloat,
 						socket, lockName,
 					)
 				}
+			}
+		} else {
+			// 如果不是map，使用索引作为锁名
+			lockName := "lock_" + strconv.Itoa(i)
+			if lockFloat, ok := lockData.(float64); ok {
+				ch <- prometheus.MustNewConstMetric(
+					c.locksCount,
+					prometheus.GaugeValue,
+					lockFloat,
+					socket, lockName,
+				)
 			}
 		}
 	}

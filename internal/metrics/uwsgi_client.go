@@ -26,8 +26,9 @@ type uWSGIStats struct {
 	Cores             int                    `json:"cores"`
 	Workers           []WorkerStats          `json:"workers"`
 	Apps              []AppStats             `json:"apps"`
+	Sockets           []interface{}          `json:"sockets"`
 	Cache             map[string]interface{} `json:"cache"`
-	Locks             map[string]interface{} `json:"locks"`
+	Locks             []interface{}          `json:"locks"`
 	Shared            map[string]interface{} `json:"shared"`
 	Mule              []interface{}          `json:"mule"`
 	Spooler           []interface{}          `json:"spooler"`
@@ -50,9 +51,9 @@ type WorkerStats struct {
 	HarakiriCount int    `json:"harakiri_count"`
 	Signals       int    `json:"signals"`
 	SignalQueue   int    `json:"signal_queue"`
-	Cheap         bool   `json:"cheap"`
-	Busy          bool   `json:"busy"`
-	Accepting     bool   `json:"accepting"`
+	Cheap         int    `json:"cheap"`
+	Busy          int    `json:"busy"`
+	Accepting     int    `json:"accepting"`
 	DeltaRequests int    `json:"delta_requests"`
 	Weight        int    `json:"weight"`
 	AvgRt         int    `json:"avg_rt"`
@@ -135,29 +136,70 @@ func (c *uWSGIClient) GetStats() (*uWSGIStats, error) {
 	}
 
 	// 发送统计请求
-	if _, err := conn.Write([]byte("stats\n")); err != nil {
+	if _, err := conn.Write([]byte("")); err != nil {
 		return nil, fmt.Errorf("failed to write stats request: %w", err)
 	}
 
 	// 读取响应
 	var response strings.Builder
+	var jsonStarted bool
+	var braceCount int
 	scanner := bufio.NewScanner(conn)
+
 	for scanner.Scan() {
 		line := scanner.Text()
+
+		// 跳过空行
 		if line == "" {
-			break
+			continue
 		}
-		response.WriteString(line)
+
+		// 跳过错误信息行（通常以特定前缀开始）
+		if strings.HasPrefix(line, "Ncat:") ||
+			strings.Contains(line, "Connection reset by peer") ||
+			strings.Contains(line, "Connection refused") {
+			continue
+		}
+
+		// 检测JSON开始
+		if !jsonStarted && strings.Contains(line, "{") {
+			jsonStarted = true
+		}
+
+		// 只保留JSON数据
+		if jsonStarted {
+			response.WriteString(line)
+
+			// 计算大括号数量来判断JSON是否完整
+			for _, char := range line {
+				if char == '{' {
+					braceCount++
+				} else if char == '}' {
+					braceCount--
+				}
+			}
+
+			// 如果大括号匹配，说明JSON完整
+			if braceCount == 0 {
+				break
+			}
+		}
 	}
 
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
+	// 检查是否获取到有效的JSON数据
+	jsonData := response.String()
+	if jsonData == "" {
+		return nil, fmt.Errorf("no valid JSON data received from uWSGI stats socket")
+	}
+
 	// 解析JSON响应
 	var stats uWSGIStats
-	if err := json.Unmarshal([]byte(response.String()), &stats); err != nil {
-		return nil, fmt.Errorf("failed to parse uWSGI stats JSON: %w", err)
+	if err := json.Unmarshal([]byte(jsonData), &stats); err != nil {
+		return nil, fmt.Errorf("failed to parse uWSGI stats JSON: %w (data: %s)", err, jsonData)
 	}
 
 	return &stats, nil
