@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -33,6 +34,11 @@ type Config struct {
 
 	// 限流配置
 	RateLimit int
+
+	// 收集器配置
+	SocketTimeout     time.Duration
+	CollectionTimeout time.Duration
+	MaxConcurrency    int
 }
 
 // ParseFlags 解析命令行参数
@@ -54,6 +60,12 @@ func ParseFlags() *Config {
 	// 限流配置
 	flag.IntVar(&cfg.RateLimit, "rate-limit", 100, "每秒请求限制")
 
+	// 收集器配置
+	var socketTimeout, collectionTimeout string
+	flag.StringVar(&socketTimeout, "socket-timeout", "10s", "单个socket连接超时时间")
+	flag.StringVar(&collectionTimeout, "collection-timeout", "30s", "整体收集超时时间")
+	flag.IntVar(&cfg.MaxConcurrency, "max-concurrency", 10, "最大并发收集数")
+
 	// uWSGI socket 配置
 	var sockets string
 	flag.StringVar(&sockets, "sockets", "", "uWSGI socket列表，逗号分隔")
@@ -63,6 +75,22 @@ func ParseFlags() *Config {
 	// 处理 socket 配置
 	if sockets != "" {
 		cfg.Sockets = parseCommaSeparated(sockets)
+	}
+
+	// 解析超时配置
+	var err error
+	if cfg.SocketTimeout, err = time.ParseDuration(socketTimeout); err != nil {
+		fmt.Printf("Invalid socket timeout '%s', using default 10s: %v\n", socketTimeout, err)
+		cfg.SocketTimeout = 10 * time.Second
+	}
+	if cfg.CollectionTimeout, err = time.ParseDuration(collectionTimeout); err != nil {
+		fmt.Printf("Invalid collection timeout '%s', using default 30s: %v\n", collectionTimeout, err)
+		cfg.CollectionTimeout = 30 * time.Second
+	}
+
+	// 设置默认值
+	if cfg.MaxConcurrency <= 0 {
+		cfg.MaxConcurrency = 10
 	}
 
 	// 设置默认 socket 类型
@@ -338,6 +366,25 @@ func (c *Config) Validate() error {
 	// 验证限流配置
 	if c.RateLimit <= 0 {
 		return fmt.Errorf("rate limit must be positive: %d", c.RateLimit)
+	}
+
+	// 验证收集器配置
+	if c.SocketTimeout <= 0 {
+		return fmt.Errorf("socket timeout must be positive: %v", c.SocketTimeout)
+	}
+	if c.SocketTimeout > 60*time.Second {
+		return fmt.Errorf("socket timeout too large (max 60s): %v", c.SocketTimeout)
+	}
+
+	if c.CollectionTimeout <= 0 {
+		return fmt.Errorf("collection timeout must be positive: %v", c.CollectionTimeout)
+	}
+	if c.CollectionTimeout > 300*time.Second {
+		return fmt.Errorf("collection timeout too large (max 5m): %v", c.CollectionTimeout)
+	}
+
+	if c.MaxConcurrency <= 0 || c.MaxConcurrency > 100 {
+		return fmt.Errorf("max concurrency must be between 1 and 100: %d", c.MaxConcurrency)
 	}
 
 	return nil
