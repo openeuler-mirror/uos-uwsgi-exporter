@@ -4,9 +4,11 @@
 package metrics
 
 import (
+	"context"
 	"log"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -18,6 +20,9 @@ import (
 type Collector struct {
 	config *config.Config
 	mu     sync.RWMutex
+
+	// 性能监控状态
+	activeCollections int64 // 当前活跃的收集任务数
 
 	// 基础指标
 	listenQueue       *prometheus.Desc
@@ -69,6 +74,13 @@ type Collector struct {
 	// 连接指标
 	connectionErrors  *prometheus.Desc
 	connectionTimeout *prometheus.Desc
+
+	// 性能监控指标
+	collectionDuration    *prometheus.Desc
+	collectionErrors      *prometheus.Desc
+	lastCollectionTime    *prometheus.Desc
+	concurrentCollections *prometheus.Desc
+	collectionTimeouts    *prometheus.Desc
 }
 
 // NewCollector 创建新的收集器
@@ -281,6 +293,33 @@ func NewCollector(cfg *config.Config) *Collector {
 			"连接超时数",
 			[]string{"socket"}, nil,
 		),
+
+		// 性能监控指标
+		collectionDuration: prometheus.NewDesc(
+			"uwsgi_exporter_collection_duration_seconds",
+			"指标收集耗时(秒)",
+			[]string{"socket", "status"}, nil,
+		),
+		collectionErrors: prometheus.NewDesc(
+			"uwsgi_exporter_collection_errors_total",
+			"指标收集错误总数",
+			[]string{"socket", "error_type"}, nil,
+		),
+		lastCollectionTime: prometheus.NewDesc(
+			"uwsgi_exporter_last_collection_timestamp_seconds",
+			"最后一次成功收集的时间戳",
+			[]string{"socket"}, nil,
+		),
+		concurrentCollections: prometheus.NewDesc(
+			"uwsgi_exporter_concurrent_collections",
+			"当前并发收集数",
+			[]string{}, nil,
+		),
+		collectionTimeouts: prometheus.NewDesc(
+			"uwsgi_exporter_collection_timeouts_total",
+			"收集超时总数",
+			[]string{"socket"}, nil,
+		),
 	}
 }
 
@@ -336,30 +375,181 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	// 连接指标
 	ch <- c.connectionErrors
 	ch <- c.connectionTimeout
+
+	// 性能监控指标
+	ch <- c.collectionDuration
+	ch <- c.collectionErrors
+	ch <- c.lastCollectionTime
+	ch <- c.concurrentCollections
+	ch <- c.collectionTimeouts
 }
 
 // Collect 实现prometheus.Collector接口
 func (c *Collector) Collect(ch chan<- prometheus.Metric) {
+	collectionStart := time.Now()
+
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	// 收集所有socket的指标
+	// 创建上下文，设置整体收集超时
+	ctx, cancel := context.WithTimeout(context.Background(), c.config.CollectionTimeout)
+	defer cancel()
+
+	// 使用 WaitGroup 等待所有 goroutine 完成
+	var wg sync.WaitGroup
+
+	// 创建带缓冲的信号量控制并发数
+	semaphore := make(chan struct{}, c.config.MaxConcurrency)
+
+	// 统计变量
+	var successCount, errorCount, timeoutCount int64
+
+	// 并发收集所有socket的指标
 	for _, socket := range c.config.Sockets {
-		c.collectSocketMetrics(socket, ch)
+		wg.Add(1)
+		go func(socket string) {
+			defer wg.Done()
+
+			// 获取信号量，控制并发数
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-ctx.Done():
+				log.Printf("Collection timeout reached, skipping socket %s", socket)
+				atomic.AddInt64(&timeoutCount, 1)
+				// 记录超时指标
+				ch <- prometheus.MustNewConstMetric(
+					c.collectionTimeouts,
+					prometheus.CounterValue,
+					1.0,
+					socket,
+				)
+				return
+			}
+
+			// 增加活跃收集计数
+			atomic.AddInt64(&c.activeCollections, 1)
+			defer atomic.AddInt64(&c.activeCollections, -1)
+
+			// 在超时上下文中收集指标
+			success := c.collectSocketMetricsWithContext(ctx, socket, ch)
+			if success {
+				atomic.AddInt64(&successCount, 1)
+			} else {
+				atomic.AddInt64(&errorCount, 1)
+			}
+		}(socket)
+	}
+
+	// 记录当前并发收集数
+	currentConcurrent := atomic.LoadInt64(&c.activeCollections)
+	ch <- prometheus.MustNewConstMetric(
+		c.concurrentCollections,
+		prometheus.GaugeValue,
+		float64(currentConcurrent),
+	)
+
+	// 等待所有收集任务完成或超时
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		// 所有任务正常完成
+		totalDuration := time.Since(collectionStart).Seconds()
+		log.Printf("Collection completed in %v, success: %d, errors: %d, timeouts: %d",
+			time.Since(collectionStart), successCount, errorCount, timeoutCount)
+
+		// 记录整体收集性能指标
+		ch <- prometheus.MustNewConstMetric(
+			c.collectionDuration,
+			prometheus.GaugeValue,
+			totalDuration,
+			"all", "success",
+		)
+
+	case <-ctx.Done():
+		// 超时或取消
+		totalDuration := time.Since(collectionStart).Seconds()
+		log.Printf("Collection context cancelled after %v: %v", time.Since(collectionStart), ctx.Err())
+
+		// 记录超时的收集性能指标
+		ch <- prometheus.MustNewConstMetric(
+			c.collectionDuration,
+			prometheus.GaugeValue,
+			totalDuration,
+			"all", "timeout",
+		)
 	}
 }
 
-// collectSocketMetrics 收集单个socket的指标
-func (c *Collector) collectSocketMetrics(socket string, ch chan<- prometheus.Metric) {
+// collectSocketMetricsWithContext 在上下文中收集单个socket的指标
+func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket string, ch chan<- prometheus.Metric) bool {
+	// 检查上下文是否已取消
+	select {
+	case <-ctx.Done():
+		log.Printf("Context cancelled before collecting metrics for socket %s", socket)
+		return false
+	default:
+	}
+
+	start := time.Now()
+	var success bool
+	var errorType string
+
+	defer func() {
+		duration := time.Since(start).Seconds()
+		status := "success"
+		if !success {
+			status = "error"
+		}
+
+		// 记录单个socket的收集性能
+		ch <- prometheus.MustNewConstMetric(
+			c.collectionDuration,
+			prometheus.GaugeValue,
+			duration,
+			socket, status,
+		)
+
+		if success {
+			// 记录最后成功收集时间
+			ch <- prometheus.MustNewConstMetric(
+				c.lastCollectionTime,
+				prometheus.GaugeValue,
+				float64(time.Now().Unix()),
+				socket,
+			)
+			log.Printf("Successfully collected metrics for socket %s in %v", socket, time.Since(start))
+		} else {
+			// 记录错误
+			ch <- prometheus.MustNewConstMetric(
+				c.collectionErrors,
+				prometheus.CounterValue,
+				1.0,
+				socket, errorType,
+			)
+			log.Printf("Failed to collect metrics for socket %s in %v: %s", socket, time.Since(start), errorType)
+		}
+	}()
+
 	// 获取socket类型
 	socketType := c.getSocketType(socket)
 
-	// 创建uWSGI客户端
-	client := NewuWSGIClient(socket, socketType, 30*time.Second)
+	// 创建uWSGI客户端，使用配置的超时时间
+	client := NewuWSGIClient(socket, socketType, c.config.SocketTimeout)
 
 	// 获取统计信息
 	stats, err := client.GetStats()
 	if err != nil {
+		errorType = "connection"
+		if ctx.Err() != nil {
+			errorType = "timeout"
+		}
+
 		log.Printf("Error collecting metrics from %s: %v", socket, err)
 		// 记录连接错误
 		ch <- prometheus.MustNewConstMetric(
@@ -368,23 +558,33 @@ func (c *Collector) collectSocketMetrics(socket string, ch chan<- prometheus.Met
 			1.0,
 			socket,
 		)
-		return
+		return false
 	}
 
-	// 收集基础指标
+	// 检查上下文是否已取消
+	select {
+	case <-ctx.Done():
+		log.Printf("Context cancelled while collecting metrics for socket %s", socket)
+		errorType = "cancelled"
+		return false
+	default:
+	}
+
+	// 收集各类指标
 	c.collectBasicMetrics(stats, socket, ch)
-
-	// 收集Worker指标
 	c.collectWorkerMetrics(stats, socket, ch)
-
-	// 收集应用指标
 	c.collectAppMetrics(stats, socket, ch)
-
-	// 收集缓存指标
 	c.collectCacheMetrics(stats, socket, ch)
-
-	// 收集锁指标
 	c.collectLockMetrics(stats, socket, ch)
+
+	success = true
+	return true
+}
+
+// collectSocketMetrics 收集单个socket的指标（保留向后兼容性）
+func (c *Collector) collectSocketMetrics(socket string, ch chan<- prometheus.Metric) {
+	ctx := context.Background()
+	c.collectSocketMetricsWithContext(ctx, socket, ch)
 }
 
 // collectBasicMetrics 收集基础指标
