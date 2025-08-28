@@ -6,7 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +15,7 @@ import (
 
 	"uos_uwsgi_exporter/internal/config"
 	"uos_uwsgi_exporter/internal/server"
+	"uos_uwsgi_exporter/pkg/logger"
 )
 
 var (
@@ -27,20 +28,39 @@ func main() {
 	// 解析命令行参数
 	cfg := config.ParseFlags()
 
+	// 初始化日志器
+	appLogger, err := initLogger(cfg)
+	if err != nil {
+		fmt.Printf("Failed to initialize logger: %v\n", err)
+		os.Exit(1)
+	}
+
 	// 显示版本信息
 	if cfg.ShowVersion {
 		fmt.Printf("uos_uwsgi_exporter version %s (commit: %s, date: %s)\n", version, commit, date)
 		os.Exit(0)
 	}
 
+	// 记录启动信息
+	appLogger.WithFields(map[string]interface{}{
+		"version": version,
+		"commit":  commit,
+		"date":    date,
+		"config":  cfg.GetConfigSummary(),
+	}).Info("Starting uWSGI Exporter")
+
 	// 创建HTTP服务器
 	srv := server.New(cfg)
 
 	// 启动服务器
 	go func() {
-		log.Printf("Starting server on %s:%d", cfg.Address, cfg.Port)
+		appLogger.WithFields(map[string]interface{}{
+			"address": cfg.Address,
+			"port":    cfg.Port,
+		}).Info("Starting HTTP server")
+
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+			appLogger.WithError(err).Fatal("Server error occurred")
 		}
 	}()
 
@@ -49,15 +69,42 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	log.Println("Shutting down server...")
+	appLogger.Info("Received shutdown signal, starting graceful shutdown")
 
 	// 优雅关闭
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Fatalf("Server forced to shutdown: %v", err)
+		appLogger.WithError(err).Fatal("Server forced to shutdown")
 	}
 
-	log.Println("Server exited")
+	appLogger.Info("Server shutdown completed successfully")
+}
+
+// initLogger 初始化日志器
+func initLogger(cfg *config.Config) (logger.Logger, error) {
+	var appLogger logger.Logger
+	var err error
+
+	// 根据配置创建不同类型的日志器
+	if cfg.LogFile != "" {
+		// 输出到文件和控制台
+		appLogger, err = logger.NewWithFileAndConsole(cfg.LogFile, cfg.LogLevel)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create file logger: %w", err)
+		}
+	} else {
+		// 只输出到控制台
+		var output io.Writer = os.Stdout
+		appLogger, err = logger.NewWithConfig(cfg.LogLevel, output, "text")
+		if err != nil {
+			return nil, fmt.Errorf("failed to create console logger: %w", err)
+		}
+	}
+
+	// 设置全局默认日志器
+	logger.DefaultLogger = appLogger
+
+	return appLogger, nil
 }

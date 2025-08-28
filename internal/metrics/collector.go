@@ -5,7 +5,6 @@ package metrics
 
 import (
 	"context"
-	"log"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -14,12 +13,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"uos_uwsgi_exporter/internal/config"
+	"uos_uwsgi_exporter/pkg/logger"
 )
 
 // Collector uWSGI指标收集器
 type Collector struct {
 	config *config.Config
 	mu     sync.RWMutex
+	logger logger.Logger
 
 	// 性能监控状态
 	activeCollections int64 // 当前活跃的收集任务数
@@ -87,6 +88,7 @@ type Collector struct {
 func NewCollector(cfg *config.Config) *Collector {
 	return &Collector{
 		config: cfg,
+		logger: logger.DefaultLogger.WithField("component", "collector"),
 		// 基础指标
 		listenQueue: prometheus.NewDesc(
 			"uwsgi_listen_queue",
@@ -415,7 +417,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 			case semaphore <- struct{}{}:
 				defer func() { <-semaphore }()
 			case <-ctx.Done():
-				log.Printf("Collection timeout reached, skipping socket %s", socket)
+				c.logger.WithField("socket", socket).Warn("Collection timeout reached, skipping socket")
 				atomic.AddInt64(&timeoutCount, 1)
 				// 记录超时指标
 				ch <- prometheus.MustNewConstMetric(
@@ -460,8 +462,13 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	case <-done:
 		// 所有任务正常完成
 		totalDuration := time.Since(collectionStart).Seconds()
-		log.Printf("Collection completed in %v, success: %d, errors: %d, timeouts: %d",
-			time.Since(collectionStart), successCount, errorCount, timeoutCount)
+		c.logger.WithFields(map[string]interface{}{
+			"duration":      time.Since(collectionStart),
+			"success":       successCount,
+			"errors":        errorCount,
+			"timeouts":      timeoutCount,
+			"total_sockets": len(c.config.Sockets),
+		}).Info("Collection completed successfully")
 
 		// 记录整体收集性能指标
 		ch <- prometheus.MustNewConstMetric(
@@ -474,7 +481,10 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	case <-ctx.Done():
 		// 超时或取消
 		totalDuration := time.Since(collectionStart).Seconds()
-		log.Printf("Collection context cancelled after %v: %v", time.Since(collectionStart), ctx.Err())
+		c.logger.WithFields(map[string]interface{}{
+			"duration": time.Since(collectionStart),
+			"error":    ctx.Err().Error(),
+		}).Error("Collection context cancelled")
 
 		// 记录超时的收集性能指标
 		ch <- prometheus.MustNewConstMetric(
@@ -491,7 +501,7 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 	// 检查上下文是否已取消
 	select {
 	case <-ctx.Done():
-		log.Printf("Context cancelled before collecting metrics for socket %s", socket)
+		c.logger.WithField("socket", socket).Debug("Context cancelled before collecting metrics")
 		return false
 	default:
 	}
@@ -523,7 +533,10 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 				float64(time.Now().Unix()),
 				socket,
 			)
-			log.Printf("Successfully collected metrics for socket %s in %v", socket, time.Since(start))
+			c.logger.WithFields(map[string]interface{}{
+				"socket":   socket,
+				"duration": time.Since(start),
+			}).Debug("Successfully collected metrics for socket")
 		} else {
 			// 记录错误
 			ch <- prometheus.MustNewConstMetric(
@@ -532,7 +545,11 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 				1.0,
 				socket, errorType,
 			)
-			log.Printf("Failed to collect metrics for socket %s in %v: %s", socket, time.Since(start), errorType)
+			c.logger.WithFields(map[string]interface{}{
+				"socket":     socket,
+				"duration":   time.Since(start),
+				"error_type": errorType,
+			}).Warn("Failed to collect metrics for socket")
 		}
 	}()
 
@@ -550,7 +567,10 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 			errorType = "timeout"
 		}
 
-		log.Printf("Error collecting metrics from %s: %v", socket, err)
+		c.logger.WithFields(map[string]interface{}{
+			"socket": socket,
+			"error":  err.Error(),
+		}).Error("Error collecting metrics from socket")
 		// 记录连接错误
 		ch <- prometheus.MustNewConstMetric(
 			c.connectionErrors,
@@ -564,7 +584,7 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 	// 检查上下文是否已取消
 	select {
 	case <-ctx.Done():
-		log.Printf("Context cancelled while collecting metrics for socket %s", socket)
+		c.logger.WithField("socket", socket).Debug("Context cancelled while collecting metrics")
 		errorType = "cancelled"
 		return false
 	default:
