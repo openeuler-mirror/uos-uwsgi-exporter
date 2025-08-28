@@ -29,8 +29,9 @@ type Config struct {
 	SocketTypes map[string]string
 
 	// 日志配置
-	LogLevel string
-	LogFile  string
+	LogLevel  string `yaml:"log_level" json:"log_level"`
+	LogFile   string `yaml:"log_file" json:"log_file"`
+	LogFormat string `yaml:"log_format" json:"log_format"` // json, text
 
 	// 限流配置
 	RateLimit int
@@ -54,8 +55,9 @@ func ParseFlags() *Config {
 	flag.BoolVar(&cfg.LoadDefault, "load-default", false, "强制加载默认配置文件")
 
 	// 日志配置
-	flag.StringVar(&cfg.LogLevel, "log-level", "info", "日志级别")
-	flag.StringVar(&cfg.LogFile, "log-file", "", "日志文件路径")
+	flag.StringVar(&cfg.LogLevel, "log-level", "info", "日志级别 (debug, info, warn, error)")
+	flag.StringVar(&cfg.LogFile, "log-file", "", "日志文件路径 (为空则输出到控制台)")
+	flag.StringVar(&cfg.LogFormat, "log-format", "text", "日志格式 (text, json)")
 
 	// 限流配置
 	flag.IntVar(&cfg.RateLimit, "rate-limit", 100, "每秒请求限制")
