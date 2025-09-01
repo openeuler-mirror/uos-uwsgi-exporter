@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"uos_uwsgi_exporter/pkg/errors"
 )
 
 // Config 配置结构体
@@ -346,12 +348,17 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 
 // Validate 验证配置
 func (c *Config) Validate() error {
+	// 验证端口范围
 	if c.Port < 1 || c.Port > 65535 {
-		return fmt.Errorf("invalid port: %d", c.Port)
+		return errors.NewValidationError("port", fmt.Sprintf("%d", c.Port), "must be between 1-65535").
+			WithContext("current_value", c.Port).
+			WithContext("valid_range", "1-65535")
 	}
 
+	// 验证socket配置
 	if len(c.Sockets) == 0 {
-		return fmt.Errorf("no uWSGI sockets configured")
+		return errors.NewConfigError("sockets", "empty", "at least one uWSGI socket must be configured").
+			WithContext("configured_sockets", len(c.Sockets))
 	}
 
 	// 验证日志级别
@@ -362,31 +369,47 @@ func (c *Config) Validate() error {
 		"error": true,
 	}
 	if !validLogLevels[c.LogLevel] {
-		return fmt.Errorf("invalid log level: %s", c.LogLevel)
+		return errors.NewValidationError("log_level", c.LogLevel, "must be one of: debug, info, warn, error").
+			WithContext("current_value", c.LogLevel).
+			WithContext("valid_values", []string{"debug", "info", "warn", "error"})
 	}
 
 	// 验证限流配置
 	if c.RateLimit <= 0 {
-		return fmt.Errorf("rate limit must be positive: %d", c.RateLimit)
+		return errors.NewValidationError("rate_limit", fmt.Sprintf("%d", c.RateLimit), "must be positive").
+			WithContext("current_value", c.RateLimit).
+			WithContext("minimum_value", 1)
 	}
 
-	// 验证收集器配置
+	// 验证socket超时配置
 	if c.SocketTimeout <= 0 {
-		return fmt.Errorf("socket timeout must be positive: %v", c.SocketTimeout)
+		return errors.NewValidationError("socket_timeout", c.SocketTimeout.String(), "must be positive").
+			WithContext("current_value", c.SocketTimeout).
+			WithContext("minimum_value", "1ms")
 	}
 	if c.SocketTimeout > 60*time.Second {
-		return fmt.Errorf("socket timeout too large (max 60s): %v", c.SocketTimeout)
+		return errors.NewValidationError("socket_timeout", c.SocketTimeout.String(), "too large").
+			WithContext("current_value", c.SocketTimeout).
+			WithContext("maximum_value", "60s")
 	}
 
+	// 验证收集超时配置
 	if c.CollectionTimeout <= 0 {
-		return fmt.Errorf("collection timeout must be positive: %v", c.CollectionTimeout)
+		return errors.NewValidationError("collection_timeout", c.CollectionTimeout.String(), "must be positive").
+			WithContext("current_value", c.CollectionTimeout).
+			WithContext("minimum_value", "1ms")
 	}
 	if c.CollectionTimeout > 300*time.Second {
-		return fmt.Errorf("collection timeout too large (max 5m): %v", c.CollectionTimeout)
+		return errors.NewValidationError("collection_timeout", c.CollectionTimeout.String(), "too large").
+			WithContext("current_value", c.CollectionTimeout).
+			WithContext("maximum_value", "300s")
 	}
 
+	// 验证并发数配置
 	if c.MaxConcurrency <= 0 || c.MaxConcurrency > 100 {
-		return fmt.Errorf("max concurrency must be between 1 and 100: %d", c.MaxConcurrency)
+		return errors.NewValidationError("max_concurrency", fmt.Sprintf("%d", c.MaxConcurrency), "must be between 1-100").
+			WithContext("current_value", c.MaxConcurrency).
+			WithContext("valid_range", "1-100")
 	}
 
 	return nil

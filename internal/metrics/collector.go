@@ -13,6 +13,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"uos_uwsgi_exporter/internal/config"
+	"uos_uwsgi_exporter/pkg/errors"
 	"uos_uwsgi_exporter/pkg/logger"
 )
 
@@ -562,15 +563,33 @@ func (c *Collector) collectSocketMetricsWithContext(ctx context.Context, socket 
 	// 获取统计信息
 	stats, err := client.GetStats()
 	if err != nil {
-		errorType = "connection"
-		if ctx.Err() != nil {
+		// 使用结构化错误处理
+		if errors.IsTimeoutError(err) {
 			errorType = "timeout"
+		} else if errors.IsConnectionError(err) {
+			errorType = "connection"
+		} else {
+			errorType = "unknown"
 		}
 
-		c.logger.WithFields(map[string]interface{}{
-			"socket": socket,
-			"error":  err.Error(),
-		}).Error("Error collecting metrics from socket")
+		// 使用结构化日志记录错误
+		logEntry := c.logger.WithError(err).WithFields(map[string]interface{}{
+			"socket":     socket,
+			"error_type": errorType,
+			"component":  "collector",
+		})
+
+		// 根据错误严重程度选择日志级别
+		severity := errors.GetSeverity(err)
+		switch severity {
+		case errors.SeverityCritical, errors.SeverityHigh:
+			logEntry.Error("Failed to collect metrics from socket")
+		case errors.SeverityMedium:
+			logEntry.Warn("Failed to collect metrics from socket")
+		case errors.SeverityLow:
+			logEntry.Info("Failed to collect metrics from socket")
+		}
+
 		// 记录连接错误
 		ch <- prometheus.MustNewConstMetric(
 			c.connectionErrors,
