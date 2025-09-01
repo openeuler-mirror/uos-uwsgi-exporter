@@ -608,7 +608,18 @@ func TestLoadConfigurationWithCustomArgs(t *testing.T) {
 
 func TestLoadConfigurationDefaultFile(t *testing.T) {
 	// 测试默认配置文件加载
-	// 首先备份现有的默认配置文件
+	// 保存当前工作目录
+	originalWd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Failed to get working directory: %v", err)
+	}
+	defer os.Chdir(originalWd)
+
+	// 切换到项目根目录
+	if err := os.Chdir("../../"); err != nil {
+		t.Fatalf("Failed to change to project root: %v", err)
+	}
+
 	originalConfig := "config/example.yaml"
 	backupConfig := "config/example.yaml.backup"
 
@@ -684,6 +695,18 @@ rate_limit:
 
 func TestLoadConfigurationDefaultFileNotExists(t *testing.T) {
 	// 测试默认配置文件不存在的情况
+	// 保存当前工作目录
+	originalWd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Failed to get working directory: %v", err)
+	}
+	defer os.Chdir(originalWd)
+
+	// 切换到项目根目录
+	if err := os.Chdir("../../"); err != nil {
+		t.Fatalf("Failed to change to project root: %v", err)
+	}
+
 	originalConfig := "config/example.yaml"
 	backupConfig := "config/example.yaml.backup"
 
