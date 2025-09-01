@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"uos_uwsgi_exporter/pkg/errors"
 )
 
 // 常量定义
@@ -139,26 +141,41 @@ func (c *uWSGIClient) GetStats() (*uWSGIStats, error) {
 	// 获取连接，支持重试
 	conn, err := c.connectWithRetry(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to uWSGI socket %s: %w", c.socket, err)
+		return nil, errors.NewConnectionError(c.socket, "connect", err).
+			WithContext("timeout", c.timeout.String()).
+			WithContext("socket_type", c.socketType)
 	}
 	defer conn.Close()
 
 	// 发送统计请求
 	if err := c.sendStatsRequest(ctx, conn); err != nil {
-		return nil, fmt.Errorf("failed to send stats request: %w", err)
+		if errors.IsTimeoutError(err) {
+			return nil, errors.NewTimeoutError("send_stats_request", c.timeout, err).
+				WithContext("socket", c.socket)
+		}
+		return nil, errors.NewSystemError("send_stats_request", err).
+			WithContext("socket", c.socket).
+			WithContext("socket_type", c.socketType)
 	}
 
 	// 读取并解析响应
 	jsonData, err := c.readStatsResponse(ctx, conn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read stats response: %w", err)
+		if errors.IsTimeoutError(err) {
+			return nil, errors.NewTimeoutError("read_stats_response", c.timeout, err).
+				WithContext("socket", c.socket)
+		}
+		return nil, errors.NewSystemError("read_stats_response", err).
+			WithContext("socket", c.socket).
+			WithContext("response_size", len(jsonData))
 	}
 
 	// 解析JSON响应
 	var stats uWSGIStats
 	if err := json.Unmarshal(jsonData, &stats); err != nil {
-		return nil, fmt.Errorf("failed to parse uWSGI stats JSON: %w (data preview: %s)",
-			err, c.truncateData(string(jsonData), 200))
+		return nil, errors.NewParserError("JSON", string(jsonData), err).
+			WithContext("socket", c.socket).
+			WithContext("data_size", len(jsonData))
 	}
 
 	return &stats, nil
@@ -509,7 +526,9 @@ func (c *uWSGIClient) ValidateSocket() error {
 	// 首先检测socket类型
 	network, address, err := c.parseSocketAddress()
 	if err != nil {
-		return fmt.Errorf("invalid socket address: %w", err)
+		return errors.NewValidationError("socket_address", c.socket, "invalid format").
+			WithContext("socket", c.socket).
+			WithContext("error", err.Error())
 	}
 
 	switch network {
@@ -518,7 +537,9 @@ func (c *uWSGIClient) ValidateSocket() error {
 	case "tcp":
 		return c.validateTCPSocket(address)
 	default:
-		return fmt.Errorf("unsupported network type: %s", network)
+		return errors.NewValidationError("network_type", network, "must be unix or tcp").
+			WithContext("socket", c.socket).
+			WithContext("detected_network", network)
 	}
 }
 
@@ -527,20 +548,30 @@ func (c *uWSGIClient) validateUnixSocket(path string) error {
 	// 检查文件是否存在
 	info, err := os.Stat(path)
 	if os.IsNotExist(err) {
-		return fmt.Errorf("unix socket file does not exist: %s", path)
+		return errors.NewValidationError("socket_file", path, "file does not exist").
+			WithContext("socket_type", "unix").
+			WithContext("path", path)
 	}
 	if err != nil {
-		return fmt.Errorf("failed to stat Unix socket file %s: %w", path, err)
+		return errors.NewSystemError("stat_socket_file", err).
+			WithContext("socket_type", "unix").
+			WithContext("path", path)
 	}
 
 	// 检查是否为socket文件
 	if info.Mode()&os.ModeSocket == 0 {
-		return fmt.Errorf("file %s is not a socket", path)
+		return errors.NewValidationError("file_type", "regular_file", "must be socket file").
+			WithContext("socket_type", "unix").
+			WithContext("path", path).
+			WithContext("file_mode", info.Mode().String())
 	}
 
 	// 检查权限
 	if info.Mode().Perm()&0o600 == 0 {
-		return fmt.Errorf("unix socket %s has insufficient permissions", path)
+		return errors.NewValidationError("file_permissions", info.Mode().Perm().String(), "insufficient permissions").
+			WithContext("socket_type", "unix").
+			WithContext("path", path).
+			WithContext("required_permissions", "0600")
 	}
 
 	return nil
@@ -551,25 +582,39 @@ func (c *uWSGIClient) validateTCPSocket(address string) error {
 	// 解析主机和端口
 	host, portStr, err := net.SplitHostPort(address)
 	if err != nil {
-		return fmt.Errorf("invalid TCP socket format %s: %w", address, err)
+		return errors.NewValidationError("tcp_address_format", address, "invalid host:port format").
+			WithContext("socket_type", "tcp").
+			WithContext("address", address).
+			WithContext("error", err.Error())
 	}
 
 	if host == "" {
-		return fmt.Errorf("empty host in TCP socket address: %s", address)
+		return errors.NewValidationError("tcp_host", "", "host cannot be empty").
+			WithContext("socket_type", "tcp").
+			WithContext("address", address)
 	}
 
 	if portStr == "" {
-		return fmt.Errorf("empty port in TCP socket address: %s", address)
+		return errors.NewValidationError("tcp_port", "", "port cannot be empty").
+			WithContext("socket_type", "tcp").
+			WithContext("address", address)
 	}
 
 	// 验证端口范围
 	if !c.isValidPort(portStr) {
-		return fmt.Errorf("invalid port in TCP socket address: %s", address)
+		return errors.NewValidationError("tcp_port_range", portStr, "port must be between 1-65535").
+			WithContext("socket_type", "tcp").
+			WithContext("address", address).
+			WithContext("port", portStr)
 	}
 
 	// 尝试解析主机名
 	if err := c.validateHost(host); err != nil {
-		return fmt.Errorf("invalid host in TCP socket address %s: %w", address, err)
+		return errors.NewValidationError("tcp_host_format", host, "invalid hostname or IP").
+			WithContext("socket_type", "tcp").
+			WithContext("address", address).
+			WithContext("host", host).
+			WithContext("error", err.Error())
 	}
 
 	return nil
