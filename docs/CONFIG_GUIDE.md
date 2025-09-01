@@ -325,6 +325,4 @@ Error: rate limit must be positive: 0
 ## 相关文件
 
 - `config/example.yaml` - 默认配置文件
-- `config/quickstart.yaml` - 快速开始配置
-- `config/production.yaml` - 生产环境配置
 - `README.md` - 项目说明文档 

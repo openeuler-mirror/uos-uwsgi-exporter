@@ -184,17 +184,17 @@ Info: Loaded configuration from config/example.yaml
 # 直接运行，使用默认配置
 ./uos_uwsgi_exporter
 
-# 或使用快速开始配置
-./uos_uwsgi_exporter -config config/quickstart.yaml
+# 或使用示例配置
+./uos_uwsgi_exporter -config config/example.yaml
 ```
 
 #### 生产环境
 ```bash
-# 使用生产环境配置文件
-./uos_uwsgi_exporter -config config/production.yaml
+# 使用示例配置文件
+./uos_uwsgi_exporter -config config/example.yaml
 
 # 或使用自定义配置文件
-./uos_uwsgi_exporter -config /etc/uwsgi_exporter/production.yaml
+./uos_uwsgi_exporter -config /etc/uwsgi_exporter/example.yaml
 ```
 
 #### 调试环境
@@ -229,8 +229,6 @@ Info: Loaded configuration from config/example.yaml
 项目提供了多个配置文件示例：
 
 - `config/example.yaml` - 默认配置文件（自动加载）
-- `config/quickstart.yaml` - 快速开始配置（开发环境）
-- `config/production.yaml` - 生产环境配置
 
 您可以根据需要复制和修改这些配置文件。
 

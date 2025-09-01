@@ -84,9 +84,7 @@ uos_uwsgi_exporter/
 │   ├── ratelimit/                  # 限流中间件
 │   └── utils/                      # 工具函数
 ├── config/                         # 配置文件
-│   ├── example.yaml               # 默认配置
-│   ├── quickstart.yaml            # 快速开始配置
-│   └── production.yaml            # 生产环境配置
+│   └── example.yaml               # 默认配置文件
 ├── test/                          # 测试文件
 │   ├── uwsgi_test_app.py         # 测试应用
 │   ├── uwsgi.ini                 # uWSGI配置
@@ -183,12 +181,12 @@ uwsgi:
 ## 部署建议
 
 ### 1. 开发环境
-- 使用 `config/quickstart.yaml` 配置
+- 使用 `config/example.yaml` 配置
 - 启用调试日志
 - 使用测试脚本验证功能
 
 ### 2. 生产环境
-- 使用 `config/production.yaml` 配置
+- 使用 `config/example.yaml` 配置
 - 配置适当的日志级别
 - 设置监控和告警
 - 使用Docker或系统服务部署
