@@ -12,6 +12,22 @@ import (
 	"time"
 )
 
+// testWithTimeout 为时间敏感的测试提供超时保护
+func testWithTimeout(t *testing.T, timeout time.Duration, testFunc func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		testFunc()
+	}()
+
+	select {
+	case <-done:
+		// 测试完成
+	case <-time.After(timeout):
+		t.Fatal("Test timed out")
+	}
+}
+
 func TestNew(t *testing.T) {
 	rate := 10
 	limiter := New(rate)
@@ -285,29 +301,38 @@ func TestConcurrentMiddleware(t *testing.T) {
 }
 
 func TestTokenReplenishmentAccuracy(t *testing.T) {
-	rate := 10
-	limiter := New(rate)
+	testWithTimeout(t, 5*time.Second, func() {
+		rate := 10
+		limiter := New(rate)
 
-	// 使用所有令牌
-	for i := 0; i < rate; i++ {
-		limiter.allow()
-	}
+		// 使用所有令牌
+		for i := 0; i < rate; i++ {
+			if !limiter.allow() {
+				t.Fatalf("Expected to allow request %d", i)
+			}
+		}
 
-	// 等待精确的时间
-	start := time.Now()
-	time.Sleep(1 * time.Second)
-	elapsed := time.Since(start)
+		// 确保没有剩余令牌
+		if limiter.allow() {
+			t.Fatal("Expected no tokens left")
+		}
 
-	// 计算应该补充的令牌数
-	expectedTokens := int(elapsed.Seconds() * float64(rate))
-	if expectedTokens > rate {
-		expectedTokens = rate
-	}
+		// 等待足够的时间让令牌补充
+		time.Sleep(1100 * time.Millisecond) // 稍微多等一点时间
 
-	// 验证令牌数量
-	if limiter.tokens != expectedTokens {
-		t.Errorf("Expected %d tokens after 1 second, got %d", expectedTokens, limiter.tokens)
-	}
+		// 触发令牌补充逻辑并验证
+		allowedCount := 0
+		for i := 0; i < rate+1; i++ { // 尝试比rate多1个请求
+			if limiter.allow() {
+				allowedCount++
+			}
+		}
+
+		// 应该允许rate个请求（令牌已完全补充）
+		if allowedCount != rate {
+			t.Errorf("Expected %d allowed requests after 1+ second, got %d", rate, allowedCount)
+		}
+	})
 }
 
 func TestMinFunction(t *testing.T) {
@@ -331,30 +356,45 @@ func TestMinFunction(t *testing.T) {
 }
 
 func TestLimiterStateConsistency(t *testing.T) {
-	rate := 5
-	limiter := New(rate)
+	testWithTimeout(t, 5*time.Second, func() {
+		rate := 5
+		limiter := New(rate)
 
-	// 验证初始状态
-	if limiter.tokens != rate {
-		t.Errorf("Expected initial tokens %d, got %d", rate, limiter.tokens)
-	}
+		// 验证初始状态 - 应该允许rate个请求
+		initialAllowed := 0
+		for i := 0; i < rate; i++ {
+			if limiter.allow() {
+				initialAllowed++
+			}
+		}
+		if initialAllowed != rate {
+			t.Errorf("Expected %d initial allowed requests, got %d", rate, initialAllowed)
+		}
 
-	// 使用一些令牌
-	limiter.allow()
-	limiter.allow()
+		// 确保没有更多令牌
+		if limiter.allow() {
+			t.Error("Expected no more tokens available")
+		}
 
-	// 验证状态一致性
-	if limiter.tokens != rate-2 {
-		t.Errorf("Expected tokens %d after 2 requests, got %d", rate-2, limiter.tokens)
-	}
+		// 等待令牌重新填充
+		time.Sleep(1200 * time.Millisecond) // 稍微多等一点时间
 
-	// 等待令牌重新填充
-	time.Sleep(1100 * time.Millisecond)
+		// 验证令牌已重新填充 - 应该再次允许rate个请求
+		refilledAllowed := 0
+		for i := 0; i < rate; i++ {
+			if limiter.allow() {
+				refilledAllowed++
+			}
+		}
+		if refilledAllowed != rate {
+			t.Errorf("Expected %d refilled allowed requests, got %d", rate, refilledAllowed)
+		}
 
-	// 验证令牌已重新填充
-	if limiter.tokens != rate {
-		t.Errorf("Expected tokens to be refilled to %d, got %d", rate, limiter.tokens)
-	}
+		// 确保没有额外的令牌
+		if limiter.allow() {
+			t.Error("Expected no extra tokens after refill")
+		}
+	})
 }
 
 func TestHighRateLimiter(t *testing.T) {
