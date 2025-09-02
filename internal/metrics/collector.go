@@ -387,6 +387,24 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.collectionTimeouts
 }
 
+// safeMetricSend 安全地向 channel 发送指标，避免向已关闭的 channel 发送数据
+func (c *Collector) safeMetricSend(ch chan<- prometheus.Metric, metric prometheus.Metric) {
+	defer func() {
+		if r := recover(); r != nil {
+			// 捕获 panic，记录日志但不中断程序
+			c.logger.WithField("error", r).Debug("Failed to send metric to channel (channel may be closed)")
+		}
+	}()
+
+	select {
+	case ch <- metric:
+		// 成功发送
+	default:
+		// Channel 已满或已关闭，跳过
+		c.logger.Debug("Channel full or closed, skipping metric")
+	}
+}
+
 // Collect 实现prometheus.Collector接口
 func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	collectionStart := time.Now()
@@ -420,13 +438,13 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 			case <-ctx.Done():
 				c.logger.WithField("socket", socket).Warn("Collection timeout reached, skipping socket")
 				atomic.AddInt64(&timeoutCount, 1)
-				// 记录超时指标
-				ch <- prometheus.MustNewConstMetric(
+				// 安全地记录超时指标
+				c.safeMetricSend(ch, prometheus.MustNewConstMetric(
 					c.collectionTimeouts,
 					prometheus.CounterValue,
 					1.0,
 					socket,
-				)
+				))
 				return
 			}
 

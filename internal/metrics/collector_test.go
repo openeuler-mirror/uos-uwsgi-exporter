@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -129,16 +130,24 @@ func TestCollectorDescribe(t *testing.T) {
 // TestCollectorCollect 测试收集方法
 func TestCollectorCollect(t *testing.T) {
 	cfg := &config.Config{
-		Sockets: []string{"/tmp/uwsgi.sock", "127.0.0.1:8000"},
+		Sockets:           []string{"/tmp/uwsgi.sock", "127.0.0.1:8000"},
+		SocketTimeout:     time.Second * 5,
+		CollectionTimeout: time.Second * 10,
+		MaxConcurrency:    10,
 	}
 
 	collector := NewCollector(cfg)
 	ch := make(chan prometheus.Metric, 100)
 
+	done := make(chan bool)
 	go func() {
+		defer close(done)
 		collector.Collect(ch)
-		close(ch)
 	}()
+
+	// 等待收集完成
+	<-done
+	close(ch)
 
 	metrics := make([]prometheus.Metric, 0)
 	for metric := range ch {
@@ -172,16 +181,24 @@ func TestCollectorCollect(t *testing.T) {
 // TestCollectorCollectSingleSocket 测试单个socket的收集
 func TestCollectorCollectSingleSocket(t *testing.T) {
 	cfg := &config.Config{
-		Sockets: []string{"/tmp/uwsgi.sock"},
+		Sockets:           []string{"/tmp/uwsgi.sock"},
+		SocketTimeout:     time.Second * 5,
+		CollectionTimeout: time.Second * 10,
+		MaxConcurrency:    10,
 	}
 
 	collector := NewCollector(cfg)
 	ch := make(chan prometheus.Metric, 10)
 
+	done := make(chan bool)
 	go func() {
+		defer close(done)
 		collector.Collect(ch)
-		close(ch)
 	}()
+
+	// 等待收集完成
+	<-done
+	close(ch)
 
 	metrics := make([]prometheus.Metric, 0)
 	for metric := range ch {
@@ -227,10 +244,15 @@ func TestCollectorUpdateConfig(t *testing.T) {
 
 	// 验证更新后的收集行为
 	ch := make(chan prometheus.Metric, 100)
+	done := make(chan bool)
 	go func() {
+		defer close(done)
 		collector.Collect(ch)
-		close(ch)
 	}()
+
+	// 等待收集完成
+	<-done
+	close(ch)
 
 	metrics := make([]prometheus.Metric, 0)
 	for metric := range ch {
@@ -246,7 +268,10 @@ func TestCollectorUpdateConfig(t *testing.T) {
 // TestCollectorConcurrentAccess 测试并发访问
 func TestCollectorConcurrentAccess(t *testing.T) {
 	cfg := &config.Config{
-		Sockets: []string{"/tmp/uwsgi.sock"},
+		Sockets:           []string{"/tmp/uwsgi.sock"},
+		SocketTimeout:     time.Second * 5,
+		CollectionTimeout: time.Second * 10,
+		MaxConcurrency:    10,
 	}
 
 	collector := NewCollector(cfg)
@@ -256,10 +281,15 @@ func TestCollectorConcurrentAccess(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		go func() {
 			ch := make(chan prometheus.Metric, 10)
+			collectDone := make(chan bool)
 			go func() {
+				defer close(collectDone)
 				collector.Collect(ch)
-				close(ch)
 			}()
+
+			// 等待收集完成
+			<-collectDone
+			close(ch)
 
 			count := 0
 			for range ch {
@@ -288,10 +318,15 @@ func TestCollectorEmptySockets(t *testing.T) {
 	collector := NewCollector(cfg)
 	ch := make(chan prometheus.Metric, 10)
 
+	done := make(chan bool)
 	go func() {
+		defer close(done)
 		collector.Collect(ch)
-		close(ch)
 	}()
+
+	// 等待收集完成
+	<-done
+	close(ch)
 
 	metrics := make([]prometheus.Metric, 0)
 	for metric := range ch {
