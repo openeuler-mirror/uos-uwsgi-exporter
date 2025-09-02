@@ -106,6 +106,12 @@ func ParseFlags() *Config {
 		os.Exit(1)
 	}
 
+	// 验证配置
+	if err := cfg.Validate(); err != nil {
+		fmt.Printf("Configuration validation failed: %v\n", err)
+		os.Exit(1)
+	}
+
 	return cfg
 }
 
@@ -361,7 +367,10 @@ func (c *Config) Validate() error {
 			WithContext("configured_sockets", len(c.Sockets))
 	}
 
-	// 验证日志级别
+	// 验证日志级别（如果未设置，使用默认值）
+	if c.LogLevel == "" {
+		c.LogLevel = "info"
+	}
 	validLogLevels := map[string]bool{
 		"debug": true,
 		"info":  true,
@@ -375,17 +384,16 @@ func (c *Config) Validate() error {
 	}
 
 	// 验证限流配置
-	if c.RateLimit <= 0 {
-		return errors.NewValidationError("rate_limit", fmt.Sprintf("%d", c.RateLimit), "must be positive").
+	if c.RateLimit < 0 {
+		return errors.NewValidationError("rate_limit", fmt.Sprintf("%d", c.RateLimit), "must not be negative").
 			WithContext("current_value", c.RateLimit).
-			WithContext("minimum_value", 1)
+			WithContext("minimum_value", 0)
 	}
+	// 注意：RateLimit = 0 是有效的，表示禁用限流
 
-	// 验证socket超时配置
+	// 验证socket超时配置（如果未设置，使用默认值）
 	if c.SocketTimeout <= 0 {
-		return errors.NewValidationError("socket_timeout", c.SocketTimeout.String(), "must be positive").
-			WithContext("current_value", c.SocketTimeout).
-			WithContext("minimum_value", "1ms")
+		c.SocketTimeout = 10 * time.Second // 设置默认值
 	}
 	if c.SocketTimeout > 60*time.Second {
 		return errors.NewValidationError("socket_timeout", c.SocketTimeout.String(), "too large").
@@ -393,11 +401,9 @@ func (c *Config) Validate() error {
 			WithContext("maximum_value", "60s")
 	}
 
-	// 验证收集超时配置
+	// 验证收集超时配置（如果未设置，使用默认值）
 	if c.CollectionTimeout <= 0 {
-		return errors.NewValidationError("collection_timeout", c.CollectionTimeout.String(), "must be positive").
-			WithContext("current_value", c.CollectionTimeout).
-			WithContext("minimum_value", "1ms")
+		c.CollectionTimeout = 30 * time.Second // 设置默认值
 	}
 	if c.CollectionTimeout > 300*time.Second {
 		return errors.NewValidationError("collection_timeout", c.CollectionTimeout.String(), "too large").
@@ -405,11 +411,14 @@ func (c *Config) Validate() error {
 			WithContext("maximum_value", "300s")
 	}
 
-	// 验证并发数配置
-	if c.MaxConcurrency <= 0 || c.MaxConcurrency > 100 {
-		return errors.NewValidationError("max_concurrency", fmt.Sprintf("%d", c.MaxConcurrency), "must be between 1-100").
+	// 验证并发数配置（如果未设置，使用默认值）
+	if c.MaxConcurrency <= 0 {
+		c.MaxConcurrency = 10 // 设置默认值
+	}
+	if c.MaxConcurrency > 100 {
+		return errors.NewValidationError("max_concurrency", fmt.Sprintf("%d", c.MaxConcurrency), "too large").
 			WithContext("current_value", c.MaxConcurrency).
-			WithContext("valid_range", "1-100")
+			WithContext("maximum_value", 100)
 	}
 
 	return nil
