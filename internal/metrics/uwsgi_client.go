@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"uos_uwsgi_exporter/pkg/errors"
+	"uos_uwsgi_exporter/pkg/utils"
 )
 
 // 常量定义
@@ -252,65 +253,8 @@ func (c *uWSGIClient) parseSocketAddress() (network, address string, err error) 
 
 // detectSocketType 检测socket类型
 func (c *uWSGIClient) detectSocketType() (network, address string, err error) {
-	// Unix socket 检测 - 更严格的路径检查
-	if c.isUnixSocketPath(c.socket) {
-		return "unix", c.socket, nil
-	}
-
-	// TCP socket 检测 - 使用正则表达式验证
-	if c.isTCPSocketAddress(c.socket) {
-		return "tcp", c.socket, nil
-	}
-
-	return "", "", fmt.Errorf("unable to detect socket type for: %s", c.socket)
-}
-
-// isUnixSocketPath 检查是否为Unix socket路径
-func (c *uWSGIClient) isUnixSocketPath(path string) bool {
-	// 绝对路径
-	if strings.HasPrefix(path, "/") {
-		return true
-	}
-
-	// 相对路径
-	if strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") {
-		return true
-	}
-
-	// 当前目录下的文件
-	if !strings.Contains(path, ":") && !strings.Contains(path, " ") {
-		// 检查是否存在该文件（socket文件）
-		if _, err := os.Stat(path); err == nil {
-			return true
-		}
-	}
-
-	return false
-}
-
-// isTCPSocketAddress 检查是否为TCP socket地址
-func (c *uWSGIClient) isTCPSocketAddress(addr string) bool {
-	// IPv4:port 格式
-	if ipv4PortRegex.MatchString(addr) {
-		return true
-	}
-
-	// IPv6:port 格式
-	if ipv6PortRegex.MatchString(addr) {
-		return true
-	}
-
-	// hostname:port 格式
-	if hostPortRegex.MatchString(addr) {
-		return true
-	}
-
-	// 使用 net.SplitHostPort 验证
-	if host, port, err := net.SplitHostPort(addr); err == nil && host != "" && port != "" {
-		return true
-	}
-
-	return false
+	// 使用统一的socket类型检测工具
+	return utils.DetectSocketType(c.socket)
 }
 
 // configureConnection 配置连接参数
@@ -504,7 +448,7 @@ func (c *uWSGIClient) IsUnixSocket() bool {
 	}
 
 	// 自动检测
-	return c.isUnixSocketPath(c.socket)
+	return utils.IsUnixSocket(c.socket)
 }
 
 // IsTCPSocket 检查是否为TCP socket
@@ -518,7 +462,7 @@ func (c *uWSGIClient) IsTCPSocket() bool {
 	}
 
 	// 自动检测
-	return c.isTCPSocketAddress(c.socket)
+	return utils.IsTCPAddress(c.socket)
 }
 
 // ValidateSocket 验证socket是否可访问

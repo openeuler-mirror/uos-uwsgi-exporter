@@ -15,12 +15,47 @@ import (
 
 // IsUnixSocket 检查是否为Unix socket路径
 func IsUnixSocket(path string) bool {
-	return strings.HasPrefix(path, "/") || strings.HasPrefix(path, "./")
+	// 绝对路径
+	if strings.HasPrefix(path, "/") {
+		return true
+	}
+
+	// 相对路径
+	if strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") {
+		return true
+	}
+
+	// 当前目录下的文件（没有冒号且没有空格的简单文件名）
+	if !strings.Contains(path, ":") && !strings.Contains(path, " ") {
+		// 检查是否存在该文件（socket文件）
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+	}
+
+	return false
 }
 
 // IsTCPAddress 检查是否为TCP地址
 func IsTCPAddress(addr string) bool {
 	return strings.Contains(addr, ":")
+}
+
+// DetectSocketType 检测socket类型，返回network和address
+func DetectSocketType(socket string) (network, address string, err error) {
+	if IsUnixSocket(socket) {
+		return "unix", socket, nil
+	}
+
+	if IsTCPAddress(socket) {
+		host, port, err := net.SplitHostPort(socket)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid TCP address: %v", err)
+		}
+		return "tcp", fmt.Sprintf("%s:%s", host, port), nil
+	}
+
+	return "", "", fmt.Errorf("unable to detect socket type for: %s", socket)
 }
 
 // ParseSocketAddress 解析socket地址

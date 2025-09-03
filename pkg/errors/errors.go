@@ -254,15 +254,23 @@ func GetSeverity(err error) Severity {
 
 // 内部辅助函数
 
-// isRetryableConnectionError 判断连接错误是否可重试
-func isRetryableConnectionError(err error) bool {
+// matchErrorPatterns 通用的错误模式匹配函数
+func matchErrorPatterns(err error, patterns []string) bool {
 	if err == nil {
 		return false
 	}
 
 	errStr := strings.ToLower(err.Error())
+	for _, pattern := range patterns {
+		if strings.Contains(errStr, pattern) {
+			return true
+		}
+	}
+	return false
+}
 
-	// 网络相关的临时错误
+// isRetryableConnectionError 判断连接错误是否可重试
+func isRetryableConnectionError(err error) bool {
 	retryablePatterns := []string{
 		"connection refused",
 		"network is unreachable",
@@ -272,39 +280,18 @@ func isRetryableConnectionError(err error) bool {
 		"try again",
 		"resource temporarily unavailable",
 	}
-
-	for _, pattern := range retryablePatterns {
-		if strings.Contains(errStr, pattern) {
-			return true
-		}
-	}
-
-	return false
+	return matchErrorPatterns(err, retryablePatterns)
 }
 
 // isRetryableSystemError 判断系统错误是否可重试
 func isRetryableSystemError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	errStr := strings.ToLower(err.Error())
-
-	// 系统资源相关的临时错误
 	retryablePatterns := []string{
 		"too many open files",
 		"resource temporarily unavailable",
 		"no space left on device",
 		"disk full",
 	}
-
-	for _, pattern := range retryablePatterns {
-		if strings.Contains(errStr, pattern) {
-			return true
-		}
-	}
-
-	return false
+	return matchErrorPatterns(err, retryablePatterns)
 }
 
 // truncateString 截断字符串
