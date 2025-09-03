@@ -8,6 +8,9 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -97,7 +100,8 @@ func (e *StructuredError) WithOperation(operation string) *StructuredError {
 func (e *StructuredError) WithStackTrace() *StructuredError {
 	buf := make([]byte, 4096)
 	n := runtime.Stack(buf, false)
-	e.StackTrace = string(buf[:n])
+	// 清理堆栈跟踪中的敏感路径信息
+	e.StackTrace = SanitizeStackTrace(string(buf[:n]))
 	return e
 }
 
@@ -123,12 +127,37 @@ func New(errorType ErrorType, code, message string) *StructuredError {
 	}
 }
 
+// NewSafe 创建新的结构化错误，自动清理敏感路径信息
+func NewSafe(errorType ErrorType, code, message string) *StructuredError {
+	return &StructuredError{
+		Type:      errorType,
+		Code:      code,
+		Message:   SanitizeErrorMessage(message),
+		Timestamp: time.Now(),
+		Severity:  SeverityMedium,
+		Retryable: false,
+	}
+}
+
 // Wrap 包装现有错误为结构化错误
 func Wrap(err error, errorType ErrorType, code, message string) *StructuredError {
 	return &StructuredError{
 		Type:      errorType,
 		Code:      code,
 		Message:   message,
+		Cause:     err,
+		Timestamp: time.Now(),
+		Severity:  SeverityMedium,
+		Retryable: false,
+	}
+}
+
+// WrapSafe 包装现有错误为结构化错误，自动清理敏感路径信息
+func WrapSafe(err error, errorType ErrorType, code, message string) *StructuredError {
+	return &StructuredError{
+		Type:      errorType,
+		Code:      code,
+		Message:   SanitizeErrorMessage(message),
 		Cause:     err,
 		Timestamp: time.Now(),
 		Severity:  SeverityMedium,
@@ -196,6 +225,33 @@ func NewSystemError(operation string, cause error) *StructuredError {
 	err.WithOperation(operation)
 	err.Severity = SeverityHigh
 	err.Retryable = isRetryableSystemError(cause)
+	return err
+}
+
+// NewFileError 创建安全的文件操作错误（自动清理路径信息）
+func NewFileError(operation, filePath string, cause error) *StructuredError {
+	err := WrapSafe(cause, ErrorTypeSystem, "FILE_ERROR", fmt.Sprintf("File operation failed: %s", operation))
+	err.WithOperation(operation)
+	err.WithContext("file", SanitizePath(filePath))
+	err.Severity = SeverityMedium
+	err.Retryable = false
+	return err
+}
+
+// NewConfigFileError 创建安全的配置文件错误（自动清理路径信息）
+func NewConfigFileError(filePath string, cause error) *StructuredError {
+	var message string
+	if cause != nil {
+		// 清理原始错误消息中的路径信息
+		message = fmt.Sprintf("Configuration file error: %s", SanitizeErrorMessage(cause.Error()))
+	} else {
+		message = "Configuration file not found"
+	}
+
+	err := WrapSafe(cause, ErrorTypeConfig, "CONFIG_FILE_ERROR", message)
+	err.WithContext("config_file", SanitizePath(filePath))
+	err.Severity = SeverityHigh
+	err.Retryable = false
 	return err
 }
 
@@ -300,6 +356,158 @@ func truncateString(s string, maxLen int) string {
 		return s
 	}
 	return s[:maxLen] + "..."
+}
+
+// PathSanitizer 路径清理器配置
+type PathSanitizer struct {
+	// 敏感路径前缀列表
+	SensitivePrefixes []string
+	// 是否移除用户家目录路径
+	RemoveHomeDir bool
+	// 是否移除工作目录路径
+	RemoveWorkDir bool
+	// 是否移除绝对路径信息
+	RemoveAbsolutePaths bool
+}
+
+// DefaultPathSanitizer 默认路径清理器
+var DefaultPathSanitizer = &PathSanitizer{
+	SensitivePrefixes: []string{
+		"/home/",
+		"/root/",
+		"/etc/",
+		"/var/",
+		"/usr/",
+		"/opt/",
+		"/tmp/",
+		"/sys/",
+		"/proc/",
+		"/dev/",
+	},
+	RemoveHomeDir:       true,
+	RemoveWorkDir:       true,
+	RemoveAbsolutePaths: true,
+}
+
+// SanitizePath 清理路径中的敏感信息
+func (ps *PathSanitizer) SanitizePath(path string) string {
+	if path == "" {
+		return path
+	}
+
+	// 清理路径
+	sanitized := path
+
+	// 首先检查并清理敏感路径前缀（优先级最高）
+	for _, prefix := range ps.SensitivePrefixes {
+		if strings.HasPrefix(sanitized, prefix) {
+			// 只保留文件名，移除敏感路径
+			sanitized = filepath.Base(sanitized)
+			return sanitized
+		}
+	}
+
+	// 获取当前工作目录和用户家目录
+	var workDir, homeDir string
+	if ps.RemoveWorkDir {
+		if wd, err := os.Getwd(); err == nil {
+			workDir = wd
+		}
+	}
+	if ps.RemoveHomeDir {
+		if hd, err := os.UserHomeDir(); err == nil {
+			homeDir = hd
+		}
+	}
+
+	// 替换用户家目录（仅当不在敏感前缀中时）
+	if homeDir != "" && strings.HasPrefix(sanitized, homeDir) {
+		sanitized = strings.Replace(sanitized, homeDir, "~", 1)
+	}
+
+	// 替换当前工作目录（仅当不在敏感前缀中时）
+	if workDir != "" && strings.HasPrefix(sanitized, workDir) {
+		// 使用相对路径表示
+		if rel, err := filepath.Rel(workDir, sanitized); err == nil && !strings.HasPrefix(rel, "..") {
+			sanitized = "./" + rel
+		}
+	}
+
+	// 如果设置了移除绝对路径，将绝对路径转换为相对形式
+	if ps.RemoveAbsolutePaths && filepath.IsAbs(sanitized) && sanitized != path {
+		sanitized = filepath.Base(sanitized)
+	}
+
+	return sanitized
+}
+
+// SanitizeErrorMessage 清理错误消息中的敏感路径信息
+func (ps *PathSanitizer) SanitizeErrorMessage(message string) string {
+	if message == "" {
+		return message
+	}
+
+	// 使用正则表达式匹配可能的文件路径
+	// 匹配绝对路径和相对路径
+	pathRegex := regexp.MustCompile(`[/\\]?(?:[a-zA-Z]:[/\\])?(?:[^/\\:\s<>"|*?]+[/\\])*[^/\\:\s<>"|*?\n]+\.[a-zA-Z0-9]+|[/\\](?:[^/\\:\s<>"|*?]+[/\\])*[^/\\:\s<>"|*?\n]*`)
+
+	return pathRegex.ReplaceAllStringFunc(message, func(match string) string {
+		// 只清理看起来像文件路径的匹配项
+		if strings.Contains(match, "/") || strings.Contains(match, "\\") {
+			return ps.SanitizePath(match)
+		}
+		return match
+	})
+}
+
+// SanitizeStackTrace 清理堆栈跟踪中的敏感路径信息
+func (ps *PathSanitizer) SanitizeStackTrace(stackTrace string) string {
+	if stackTrace == "" {
+		return stackTrace
+	}
+
+	lines := strings.Split(stackTrace, "\n")
+	for i, line := range lines {
+		// 堆栈跟踪通常包含文件路径和行号
+		// 格式例如: /path/to/file.go:123
+		if strings.Contains(line, ".go:") {
+			// 使用正则表达式匹配文件路径
+			pathRegex := regexp.MustCompile(`(/[^:\s]+\.go):(\d+)`)
+			lines[i] = pathRegex.ReplaceAllStringFunc(line, func(match string) string {
+				parts := strings.Split(match, ":")
+				if len(parts) >= 2 {
+					path := parts[0]
+					lineNum := parts[1]
+
+					// 保留Go标准库路径不变
+					if strings.Contains(path, "/go/src/") || strings.Contains(path, "/usr/local/go/") {
+						return match
+					}
+
+					sanitizedPath := ps.SanitizePath(path)
+					return sanitizedPath + ":" + lineNum
+				}
+				return match
+			})
+		}
+	}
+
+	return strings.Join(lines, "\n")
+}
+
+// SanitizePath 使用默认清理器清理路径
+func SanitizePath(path string) string {
+	return DefaultPathSanitizer.SanitizePath(path)
+}
+
+// SanitizeErrorMessage 使用默认清理器清理错误消息
+func SanitizeErrorMessage(message string) string {
+	return DefaultPathSanitizer.SanitizeErrorMessage(message)
+}
+
+// SanitizeStackTrace 使用默认清理器清理堆栈跟踪
+func SanitizeStackTrace(stackTrace string) string {
+	return DefaultPathSanitizer.SanitizeStackTrace(stackTrace)
 }
 
 // As 是 errors.As 的别名，用于类型断言

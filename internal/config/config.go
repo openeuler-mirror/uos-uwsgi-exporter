@@ -174,13 +174,13 @@ func parseCommaSeparated(s string) []string {
 func (c *Config) loadFromFile(filePath string) error {
 	// 检查文件是否存在
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		return fmt.Errorf("config file not found: %s", filePath)
+		return errors.NewConfigFileError(filePath, nil)
 	}
 
 	// 读取文件内容
 	content, err := os.ReadFile(filePath)
 	if err != nil {
-		return fmt.Errorf("failed to read config file: %w", err)
+		return errors.NewConfigFileError(filePath, err)
 	}
 
 	// 根据文件扩展名决定解析方式
@@ -191,7 +191,7 @@ func (c *Config) loadFromFile(filePath string) error {
 	case ".json":
 		return c.loadFromJSON(content)
 	default:
-		return fmt.Errorf("unsupported config file format: %s (supported: .yaml, .yml, .json)", ext)
+		return errors.NewConfigFileError(filePath, fmt.Errorf("unsupported format %s (supported: .yaml, .yml, .json)", ext))
 	}
 }
 
@@ -199,7 +199,7 @@ func (c *Config) loadFromFile(filePath string) error {
 func (c *Config) loadFromYAML(content []byte) error {
 	var configData map[string]interface{}
 	if err := yaml.Unmarshal(content, &configData); err != nil {
-		return fmt.Errorf("failed to parse YAML config: %w", err)
+		return errors.NewParserError("YAML", string(content), err)
 	}
 
 	return c.applyConfigData(configData)
@@ -209,7 +209,7 @@ func (c *Config) loadFromYAML(content []byte) error {
 func (c *Config) loadFromJSON(content []byte) error {
 	var configData map[string]interface{}
 	if err := json.Unmarshal(content, &configData); err != nil {
-		return fmt.Errorf("failed to parse JSON config: %w", err)
+		return errors.NewParserError("JSON", string(content), err)
 	}
 
 	return c.applyConfigData(configData)
