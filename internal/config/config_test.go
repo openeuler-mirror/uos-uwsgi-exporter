@@ -333,14 +333,14 @@ func TestValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "invalid rate limit",
+			name: "zero rate limit (disabled)",
 			config: &Config{
 				Port:      8080,
 				LogLevel:  "info",
-				RateLimit: 0,
+				RateLimit: 0, // 0 是有效的，表示禁用限流
 				Sockets:   []string{"/tmp/test.sock"},
 			},
-			wantErr: true,
+			wantErr: false,
 		},
 		{
 			name: "negative rate limit",
