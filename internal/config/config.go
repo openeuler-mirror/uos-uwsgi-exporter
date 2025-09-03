@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"uos_uwsgi_exporter/pkg/errors"
+	"uos_uwsgi_exporter/pkg/utils"
 )
 
 // Config 配置结构体
@@ -352,6 +353,37 @@ func (c *Config) applyConfigData(data map[string]interface{}) error {
 	return nil
 }
 
+// validateRangeWithDefault 验证值是否在指定范围内，不在范围内时设置默认值或返回错误
+func validateRangeWithDefault(field string, value, min, max, defaultValue int) (int, error) {
+	if value < min {
+		if defaultValue >= min && defaultValue <= max {
+			return defaultValue, nil
+		}
+		return value, errors.NewValidationError(field, fmt.Sprintf("%d", value), fmt.Sprintf("must be >= %d", min)).
+			WithContext("current_value", value).
+			WithContext("minimum_value", min)
+	}
+	if value > max {
+		return value, errors.NewValidationError(field, fmt.Sprintf("%d", value), fmt.Sprintf("must be <= %d", max)).
+			WithContext("current_value", value).
+			WithContext("maximum_value", max)
+	}
+	return value, nil
+}
+
+// validateTimeoutWithDefault 验证超时值，设置默认值
+func validateTimeoutWithDefault(field string, value, maxValue, defaultValue time.Duration) (time.Duration, error) {
+	if value <= 0 {
+		return defaultValue, nil
+	}
+	if value > maxValue {
+		return value, errors.NewValidationError(field, value.String(), "too large").
+			WithContext("current_value", value).
+			WithContext("maximum_value", maxValue.String())
+	}
+	return value, nil
+}
+
 // Validate 验证配置
 func (c *Config) Validate() error {
 	// 验证端口范围
@@ -383,7 +415,7 @@ func (c *Config) Validate() error {
 			WithContext("valid_values", []string{"debug", "info", "warn", "error"})
 	}
 
-	// 验证限流配置
+	// 验证限流配置（允许0，拒绝负数）
 	if c.RateLimit < 0 {
 		return errors.NewValidationError("rate_limit", fmt.Sprintf("%d", c.RateLimit), "must not be negative").
 			WithContext("current_value", c.RateLimit).
@@ -391,34 +423,20 @@ func (c *Config) Validate() error {
 	}
 	// 注意：RateLimit = 0 是有效的，表示禁用限流
 
-	// 验证socket超时配置（如果未设置，使用默认值）
-	if c.SocketTimeout <= 0 {
-		c.SocketTimeout = 10 * time.Second // 设置默认值
-	}
-	if c.SocketTimeout > 60*time.Second {
-		return errors.NewValidationError("socket_timeout", c.SocketTimeout.String(), "too large").
-			WithContext("current_value", c.SocketTimeout).
-			WithContext("maximum_value", "60s")
+	// 验证socket超时配置
+	var err error
+	if c.SocketTimeout, err = validateTimeoutWithDefault("socket_timeout", c.SocketTimeout, 60*time.Second, 10*time.Second); err != nil {
+		return err
 	}
 
-	// 验证收集超时配置（如果未设置，使用默认值）
-	if c.CollectionTimeout <= 0 {
-		c.CollectionTimeout = 30 * time.Second // 设置默认值
-	}
-	if c.CollectionTimeout > 300*time.Second {
-		return errors.NewValidationError("collection_timeout", c.CollectionTimeout.String(), "too large").
-			WithContext("current_value", c.CollectionTimeout).
-			WithContext("maximum_value", "300s")
+	// 验证收集超时配置
+	if c.CollectionTimeout, err = validateTimeoutWithDefault("collection_timeout", c.CollectionTimeout, 300*time.Second, 30*time.Second); err != nil {
+		return err
 	}
 
-	// 验证并发数配置（如果未设置，使用默认值）
-	if c.MaxConcurrency <= 0 {
-		c.MaxConcurrency = 10 // 设置默认值
-	}
-	if c.MaxConcurrency > 100 {
-		return errors.NewValidationError("max_concurrency", fmt.Sprintf("%d", c.MaxConcurrency), "too large").
-			WithContext("current_value", c.MaxConcurrency).
-			WithContext("maximum_value", 100)
+	// 验证并发数配置
+	if c.MaxConcurrency, err = validateRangeWithDefault("max_concurrency", c.MaxConcurrency, 1, 100, 10); err != nil {
+		return err
 	}
 
 	return nil
@@ -444,8 +462,8 @@ func (c *Config) GetSocketType(socket string) string {
 		return socketType
 	}
 
-	// 根据socket路径判断默认类型
-	if strings.HasPrefix(socket, "/") || strings.HasPrefix(socket, "./") {
+	// 使用统一的socket类型检测
+	if utils.IsUnixSocket(socket) {
 		return "unix"
 	}
 	return "tcp"
