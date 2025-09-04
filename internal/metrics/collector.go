@@ -35,6 +35,7 @@ type Collector struct {
 	uid               *prometheus.Desc
 	gid               *prometheus.Desc
 	cores             *prometheus.Desc
+	versionInfo       *prometheus.Desc // 新增：uWSGI版本信息
 
 	// Worker指标
 	workerRequests      *prometheus.Desc
@@ -130,6 +131,11 @@ func NewCollector(cfg *config.Config) *Collector {
 			"uwsgi_cores",
 			"uWSGI核心数",
 			[]string{"socket"}, nil,
+		),
+		versionInfo: prometheus.NewDesc(
+			"uwsgi_version_info",
+			"uWSGI版本信息",
+			[]string{"socket", "version"}, nil,
 		),
 
 		// Worker指标
@@ -337,6 +343,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.uid
 	ch <- c.gid
 	ch <- c.cores
+	ch <- c.versionInfo
 
 	// Worker指标
 	ch <- c.workerRequests
@@ -700,6 +707,14 @@ func (c *Collector) collectBasicMetrics(stats *uWSGIStats, socket string, ch cha
 		prometheus.GaugeValue,
 		float64(stats.Cores),
 		socket,
+	)
+
+	// 版本信息 (Info类型指标，值固定为1)
+	ch <- prometheus.MustNewConstMetric(
+		c.versionInfo,
+		prometheus.GaugeValue,
+		1.0,
+		socket, stats.Version,
 	)
 }
 
