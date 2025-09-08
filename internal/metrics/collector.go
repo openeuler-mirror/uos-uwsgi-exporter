@@ -42,6 +42,7 @@ type Collector struct {
 	workerExceptions    *prometheus.Desc
 	workerStatus        *prometheus.Desc
 	workerPID           *prometheus.Desc // 新增：Worker进程PID
+	workerCheap         *prometheus.Desc // 新增：Cheap模式状态
 	workerRSS           *prometheus.Desc
 	workerVSZ           *prometheus.Desc
 	workerRunningTime   *prometheus.Desc
@@ -158,6 +159,11 @@ func NewCollector(cfg *config.Config) *Collector {
 		workerPID: prometheus.NewDesc(
 			"uwsgi_worker_pid",
 			"Worker进程PID",
+			[]string{"socket", "worker_id"}, nil,
+		),
+		workerCheap: prometheus.NewDesc(
+			"uwsgi_worker_cheap",
+			"Worker Cheap模式状态 (1=启用, 0=禁用)",
 			[]string{"socket", "worker_id"}, nil,
 		),
 		workerRSS: prometheus.NewDesc(
@@ -356,6 +362,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.workerExceptions
 	ch <- c.workerStatus
 	ch <- c.workerPID
+	ch <- c.workerCheap
 	ch <- c.workerRSS
 	ch <- c.workerVSZ
 	ch <- c.workerRunningTime
@@ -761,6 +768,14 @@ func (c *Collector) collectWorkerMetrics(stats *uWSGIStats, socket string, ch ch
 			c.workerPID,
 			prometheus.GaugeValue,
 			float64(worker.PID),
+			socket, workerID,
+		)
+
+		// Worker Cheap模式状态
+		ch <- prometheus.MustNewConstMetric(
+			c.workerCheap,
+			prometheus.GaugeValue,
+			float64(worker.Cheap),
 			socket, workerID,
 		)
 
