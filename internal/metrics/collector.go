@@ -44,6 +44,7 @@ type Collector struct {
 	workerPID           *prometheus.Desc // 新增：Worker进程PID
 	workerCheap         *prometheus.Desc // 新增：Cheap模式状态
 	workerBusy          *prometheus.Desc // 新增：忙碌状态
+	workerAccepting     *prometheus.Desc // 新增：接受请求状态
 	workerRSS           *prometheus.Desc
 	workerVSZ           *prometheus.Desc
 	workerRunningTime   *prometheus.Desc
@@ -170,6 +171,11 @@ func NewCollector(cfg *config.Config) *Collector {
 		workerBusy: prometheus.NewDesc(
 			"uwsgi_worker_busy",
 			"Worker忙碌状态 (1=忙碌, 0=空闲)",
+			[]string{"socket", "worker_id"}, nil,
+		),
+		workerAccepting: prometheus.NewDesc(
+			"uwsgi_worker_accepting",
+			"Worker接受请求状态 (1=接受, 0=不接受)",
 			[]string{"socket", "worker_id"}, nil,
 		),
 		workerRSS: prometheus.NewDesc(
@@ -370,6 +376,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.workerPID
 	ch <- c.workerCheap
 	ch <- c.workerBusy
+	ch <- c.workerAccepting
 	ch <- c.workerRSS
 	ch <- c.workerVSZ
 	ch <- c.workerRunningTime
@@ -791,6 +798,14 @@ func (c *Collector) collectWorkerMetrics(stats *uWSGIStats, socket string, ch ch
 			c.workerBusy,
 			prometheus.GaugeValue,
 			float64(worker.Busy),
+			socket, workerID,
+		)
+
+		// Worker接受请求状态
+		ch <- prometheus.MustNewConstMetric(
+			c.workerAccepting,
+			prometheus.GaugeValue,
+			float64(worker.Accepting),
 			socket, workerID,
 		)
 
