@@ -69,6 +69,7 @@ type Collector struct {
 	appStartupTime *prometheus.Desc
 	appMasterPID   *prometheus.Desc
 	appWorkerPID   *prometheus.Desc
+	appModifier1   *prometheus.Desc // 新增：应用修饰符1
 
 	// 缓存指标
 	cacheKeys   *prometheus.Desc
@@ -290,6 +291,11 @@ func NewCollector(cfg *config.Config) *Collector {
 			"应用Worker进程PID",
 			[]string{"socket", "app_id", "mount_point"}, nil,
 		),
+		appModifier1: prometheus.NewDesc(
+			"uwsgi_app_modifier1",
+			"应用修饰符1",
+			[]string{"socket", "app_id", "mount_point"}, nil,
+		),
 
 		// 缓存指标
 		cacheKeys: prometheus.NewDesc(
@@ -401,6 +407,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.appStartupTime
 	ch <- c.appMasterPID
 	ch <- c.appWorkerPID
+	ch <- c.appModifier1
 
 	// 缓存指标
 	ch <- c.cacheKeys
@@ -971,6 +978,14 @@ func (c *Collector) collectAppMetrics(stats *uWSGIStats, socket string, ch chan<
 			c.appWorkerPID,
 			prometheus.GaugeValue,
 			float64(app.WorkerPID),
+			socket, appID, mountPoint,
+		)
+
+		// 应用修饰符1
+		ch <- prometheus.MustNewConstMetric(
+			c.appModifier1,
+			prometheus.GaugeValue,
+			float64(app.Modifier1),
 			socket, appID, mountPoint,
 		)
 	}
