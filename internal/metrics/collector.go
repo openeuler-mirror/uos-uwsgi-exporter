@@ -70,6 +70,7 @@ type Collector struct {
 	appMasterPID   *prometheus.Desc
 	appWorkerPID   *prometheus.Desc
 	appModifier1   *prometheus.Desc // 新增：应用修饰符1
+	appInfo        *prometheus.Desc // 新增：应用环境信息
 
 	// 缓存指标
 	cacheKeys   *prometheus.Desc
@@ -296,6 +297,11 @@ func NewCollector(cfg *config.Config) *Collector {
 			"应用修饰符1",
 			[]string{"socket", "app_id", "mount_point"}, nil,
 		),
+		appInfo: prometheus.NewDesc(
+			"uwsgi_app_info",
+			"应用环境信息",
+			[]string{"socket", "app_id", "mount_point", "python_version", "virtualenv", "script"}, nil,
+		),
 
 		// 缓存指标
 		cacheKeys: prometheus.NewDesc(
@@ -408,6 +414,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.appMasterPID
 	ch <- c.appWorkerPID
 	ch <- c.appModifier1
+	ch <- c.appInfo
 
 	// 缓存指标
 	ch <- c.cacheKeys
@@ -987,6 +994,26 @@ func (c *Collector) collectAppMetrics(stats *uWSGIStats, socket string, ch chan<
 			prometheus.GaugeValue,
 			float64(app.Modifier1),
 			socket, appID, mountPoint,
+		)
+
+		// 应用环境信息 (Info类型指标，值固定为1)
+		pythonVersion := app.PythonVersion
+		if pythonVersion == "" {
+			pythonVersion = "unknown"
+		}
+		virtualenv := app.Virtualenv
+		if virtualenv == "" {
+			virtualenv = "none"
+		}
+		script := app.Script
+		if script == "" {
+			script = "unknown"
+		}
+		ch <- prometheus.MustNewConstMetric(
+			c.appInfo,
+			prometheus.GaugeValue,
+			1.0,
+			socket, appID, mountPoint, pythonVersion, virtualenv, script,
 		)
 	}
 }
