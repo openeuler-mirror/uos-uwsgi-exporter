@@ -93,7 +93,7 @@ func TestCollectorDescribe(t *testing.T) {
 		descs = append(descs, desc)
 	}
 
-	expectedCount := 6 // 6个指标描述符
+	expectedCount := 51 // 51个指标描述符 (原44个 + 新增7个)
 	if len(descs) != expectedCount {
 		t.Errorf("Expected %d descriptors, got %d", expectedCount, len(descs))
 	}
@@ -111,6 +111,13 @@ func TestCollectorDescribe(t *testing.T) {
 		"Desc{fqName: \"uwsgi_worker_exceptions\"",
 		"Desc{fqName: \"uwsgi_app_requests\"",
 		"Desc{fqName: \"uwsgi_worker_status\"",
+		"Desc{fqName: \"uwsgi_version_info\"",     // 新增
+		"Desc{fqName: \"uwsgi_worker_pid\"",      // 新增
+		"Desc{fqName: \"uwsgi_worker_cheap\"",    // 新增
+		"Desc{fqName: \"uwsgi_worker_busy\"",     // 新增
+		"Desc{fqName: \"uwsgi_worker_accepting\"", // 新增
+		"Desc{fqName: \"uwsgi_app_modifier1\"",   // 新增
+		"Desc{fqName: \"uwsgi_app_info\"",        // 新增
 	}
 
 	for _, expectedName := range expectedNames {
@@ -373,6 +380,47 @@ func BenchmarkCollectorDescribe(b *testing.B) {
 		// 清空channel
 		for len(ch) > 0 {
 			<-ch
+		}
+	}
+}
+
+// TestNewMetricsExist 测试新增指标是否存在
+func TestNewMetricsExist(t *testing.T) {
+	cfg := &config.Config{
+		Sockets: []string{"/tmp/uwsgi.sock"},
+	}
+	collector := NewCollector(cfg)
+
+	// 测试Describe方法包含新指标
+	ch := make(chan *prometheus.Desc, 100)
+	go func() {
+		collector.Describe(ch)
+		close(ch)
+	}()
+
+	newMetrics := map[string]bool{
+		"uwsgi_version_info":      false,
+		"uwsgi_worker_pid":        false,
+		"uwsgi_worker_cheap":      false,
+		"uwsgi_worker_busy":       false,
+		"uwsgi_worker_accepting":  false,
+		"uwsgi_app_modifier1":     false,
+		"uwsgi_app_info":          false,
+	}
+
+	for desc := range ch {
+		descStr := desc.String()
+		for metricName := range newMetrics {
+			if strings.Contains(descStr, metricName) {
+				newMetrics[metricName] = true
+			}
+		}
+	}
+
+	// 验证所有新指标都被注册
+	for metricName, found := range newMetrics {
+		if !found {
+			t.Errorf("New metric %s not found in Describe output", metricName)
 		}
 	}
 }
