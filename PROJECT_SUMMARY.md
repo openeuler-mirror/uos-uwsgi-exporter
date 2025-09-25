@@ -2,235 +2,314 @@
 
 ## 项目概述
 
-本项目是一个用于监控 uWSGI 应用服务器的 Prometheus Exporter，经过本次代码梳理和完善，现已支持全面的 uWSGI 指标收集和监控。
+uos_uwsgi_exporter 是一个用于监控 uWSGI 应用服务器的 Prometheus Exporter，经过本次代码梳理和完善，现已支持全面的 uWSGI 指标收集和监控。项目采用 Go 语言开发，具有高性能、模块化、易部署等特点。
 
 ## 当前项目状态
 
-### ✅ 已完成的功能
+### ✅ 已完成的核心功能
 
-#### 1. 核心架构
-- **主程序**: 完整的程序入口，支持信号处理和优雅关闭
-- **配置管理**: 支持命令行参数、YAML配置文件、环境变量
-- **HTTP服务器**: 提供指标端点、健康检查、美观的着陆页
-- **导出器核心**: Prometheus指标管理和注册
-- **指标收集**: 完整的uWSGI指标收集和解析
+#### 1. 完整的系统架构
+- **主程序入口** (`main.go`): 支持信号处理和优雅关闭，版本信息管理
+- **配置管理系统** (`internal/config/`): 多层级配置管理，支持混合配置
+- **HTTP 服务器** (`internal/server/`): 提供指标端点、健康检查和美观着陆页
+- **指标导出器** (`internal/exporter/`): Prometheus 指标注册和管理
+- **指标收集器** (`internal/metrics/`): 完整的 uWSGI 指标收集和解析
 
-#### 2. uWSGI指标支持
-- **基础指标**: 6个系统级监控指标
-- **Worker指标**: 18个Worker进程详细指标
-- **应用指标**: 5个应用级别监控指标
-- **缓存指标**: 3个缓存性能指标
-- **锁指标**: 1个锁状态指标
-- **连接指标**: 2个连接状态指标
+#### 2. 全面的 uWSGI 指标支持
+- **基础系统指标** (9个): 监听队列、信号队列、系统负载、进程信息等
+- **Worker 进程指标** (22个): 请求处理、异常统计、内存使用、运行状态等
+- **应用级指标** (7个): 应用请求、异常、启动时间、环境信息等
+- **缓存性能指标** (3个): 缓存键数量、命中/未命中统计
+- **锁状态指标** (1个): 锁数量监控
+- **连接状态指标** (2个): 连接错误和超时统计
+- **性能监控指标** (5个): 收集器自身性能指标
 
-#### 3. 连接支持
-- **Unix Socket**: 支持本地Unix socket连接
-- **TCP连接**: 支持TCP/HTTP统计接口
-- **自动检测**: 智能识别socket类型
-- **错误处理**: 完善的连接错误处理和重试机制
+#### 3. 强大的连接能力
+- **Unix Socket 支持**: 本地 socket 文件连接
+- **TCP/HTTP 支持**: 网络连接方式
+- **自动类型检测**: 智能识别 socket 类型
+- **连接池管理**: 连接复用和超时控制
+- **错误重试机制**: 自动重试失败的连接
 
-#### 4. 配置和部署
-- **多种配置方式**: 命令行、配置文件、环境变量
-- **Docker支持**: 完整的容器化部署方案
-- **系统服务**: systemd服务文件
-- **配置文件示例**: 开发、生产环境配置模板
+#### 4. 完善的配置和部署方案
+- **混合配置系统**: 命令行参数、配置文件、环境变量
+- **Docker 容器化**: 多阶段构建，安全加固
+- **系统服务集成**: systemd 服务文件
+- **配置文件模板**: 开发/生产环境示例
+- **自动配置加载**: 默认配置自动加载机制
 
-#### 5. 测试和验证
-- **测试应用**: Flask测试应用
-- **测试脚本**: 自动化测试脚本
-- **配置示例**: uWSGI配置示例
-- **文档指南**: 详细的配置和部署指南
+#### 5. 全面的测试和验证
+- **单元测试**: 核心模块完整测试覆盖
+- **性能基准测试**: 收集器性能测试
+- **测试应用**: Flask 测试应用和 uWSGI 配置
+- **自动化测试脚本**: 功能验证脚本
 
-### 🔧 技术特点
+### 🔧 技术架构特点
 
-#### 1. 代码质量
-- **模块化设计**: 清晰的代码结构和职责分离
-- **错误处理**: 完善的错误处理和日志记录
-- **线程安全**: 支持并发访问和配置更新
-- **性能优化**: 高效的指标收集和解析
+#### 1. 代码质量和可维护性
+- **模块化设计**: 清晰的包结构和职责分离
+- **接口抽象**: 统一的日志和错误处理接口
+- **依赖注入**: 支持配置动态更新
+- **并发安全**: 完善的锁机制和线程安全设计
 
-#### 2. 可维护性
-- **代码注释**: 详细的中文注释和文档
-- **测试覆盖**: 完整的测试用例和验证
-- **配置验证**: 自动配置验证和错误提示
-- **日志记录**: 可配置的日志级别和输出
+#### 2. 错误处理和日志系统
+- **结构化错误**: 类型分类、严重程度分级
+- **路径信息清理**: 自动清理敏感路径信息
+- **可重试错误识别**: 智能判断错误是否可重试
+- **分级日志系统**: 支持多种日志级别和输出格式
 
-#### 3. 扩展性
-- **插件架构**: 支持添加新的指标类型
-- **配置热更新**: 支持运行时配置更新
-- **多协议支持**: 可扩展的连接协议支持
-- **指标自定义**: 灵活的指标标签和值
+#### 3. 性能优化
+- **并发收集**: 支持多 socket 并发收集
+- **超时控制**: 精细的超时管理机制
+- **内存优化**: 对象复用和流式处理
+- **限流保护**: HTTP 请求限流中间件
 
-## 项目架构
+## 详细项目架构
 
 ```
 uos_uwsgi_exporter/
-├── main.go                          # 程序入口
-├── internal/                        # 内部包
-│   ├── config/                     # 配置管理
-│   │   ├── config.go              # 配置结构和方法
-│   │   └── config_test.go         # 配置测试
-│   ├── server/                     # HTTP服务器
-│   │   ├── server.go              # 服务器实现
-│   │   └── server_test.go         # 服务器测试
-│   ├── exporter/                   # 导出器核心
-│   │   └── exporter.go            # Prometheus集成
-│   └── metrics/                    # 指标收集
-│       ├── collector.go            # 指标收集器
-│       ├── collector_test.go       # 收集器测试
-│       └── uwsgi_client.go        # uWSGI客户端
-├── pkg/                            # 公共包
-│   ├── logger/                     # 日志管理
+├── main.go                          # 程序入口，信号处理和版本管理
+├── internal/                        # 内部核心模块
+│   ├── config/                     # 配置管理系统
+│   │   ├── config.go              # 配置结构体和解析逻辑
+│   │   └── config_test.go         # 配置验证测试
+│   ├── server/                     # HTTP 服务器模块
+│   │   ├── server.go              # 服务器实现和路由处理
+│   │   └── server_test.go         # 服务器功能测试
+│   ├── exporter/                   # 指标导出器核心
+│   │   └── exporter.go            # Prometheus 集成和指标注册
+│   └── metrics/                    # 指标收集系统
+│       ├── collector.go            # 核心收集器，51个指标定义
+│       ├── collector_test.go        # 收集器功能测试
+│       └── uwsgi_client.go        # uWSGI 客户端连接实现
+├── pkg/                            # 公共工具包
+│   ├── logger/                     # 日志管理系统
+│   │   ├── logger.go              # 统一日志接口实现
+│   │   └── logger_test.go         # 日志功能测试
+│   ├── errors/                     # 错误处理系统
+│   │   ├── errors.go              # 结构化错误定义
+│   │   ├── errors_test.go         # 错误处理测试
+│   │   └── path_sanitizer_test.go # 路径清理测试
 │   ├── ratelimit/                  # 限流中间件
+│   │   ├── ratelimit.go           # 令牌桶限流实现
+│   │   └── ratelimit_test.go      # 限流功能测试
 │   └── utils/                      # 工具函数
-├── config/                         # 配置文件
-│   └── example.yaml               # 默认配置文件
-├── test/                          # 测试文件
-│   ├── uwsgi_test_app.py         # 测试应用
-│   ├── uwsgi.ini                 # uWSGI配置
-│   └── test_exporter.sh          # 测试脚本
-├── docs/                          # 文档
-│   └── UWSGI_CONFIG.md           # uWSGI配置指南
-├── Dockerfile                     # Docker镜像
-├── Makefile                       # 构建脚本
-└── README.md                      # 项目说明
+│       ├── utils.go               # 通用工具函数
+│       └── utils_test.go          # 工具函数测试
+├── config/                         # 配置文件目录
+│   ├── example.yaml               # 默认配置文件（自动加载）
+│   └── uwsgi-sample-dashboard.json # Grafana 仪表板示例
+├── test/                          # 测试资源
+│   ├── app.py                     # Flask 测试应用
+│   ├── uwsgi_test_app.py          # uWSGI 测试应用
+│   ├── uwsgi.ini                  # uWSGI 测试配置
+│   └── test_exporter.sh           # 功能测试脚本
+├── docs/                          # 项目文档
+│   ├── CONFIG_GUIDE.md            # 配置指南
+│   └── UWSGI_CONFIG.md            # uWSGI 配置说明
+├── build/                         # 构建输出目录
+├── Dockerfile                     # Docker 容器定义
+├── Makefile                       # 构建自动化脚本
+├── go.mod & go.sum               # Go 依赖管理
+├── uwsgi_exporter.service         # systemd 服务文件
+└── README.md                      # 项目说明文档
 ```
 
-## 指标总览
+## 核心功能详解
 
-### 基础指标 (6个)
-- `uwsgi_listen_queue`: 监听队列长度
-- `uwsgi_listen_queue_errors`: 监听队列错误数
-- `uwsgi_signal_queue`: 信号队列长度
-- `uwsgi_load`: 系统负载
-- `uwsgi_pid`: 主进程PID
-- `uwsgi_cores`: CPU核心数
+### 1. 指标收集系统
+收集器实现了 `prometheus.Collector` 接口，支持 51 个不同的指标描述符：
 
-### Worker指标 (18个)
-- `uwsgi_worker_requests`: 处理的请求数
-- `uwsgi_worker_exceptions`: 异常数
-- `uwsgi_worker_status`: 运行状态
-- `uwsgi_worker_rss`: RSS内存使用量
-- `uwsgi_worker_vsz`: VSZ内存使用量
-- `uwsgi_worker_running_time`: 运行时间
-- `uwsgi_worker_last_spawn`: 最后启动时间
-- `uwsgi_worker_respawn_count`: 重启次数
-- `uwsgi_worker_harakiri_count`: 超时终止次数
-- `uwsgi_worker_signals`: 信号数
-- `uwsgi_worker_signal_queue`: 信号队列长度
-- `uwsgi_worker_delta_requests`: 增量请求数
-- `uwsgi_worker_weight`: Worker权重
-- `uwsgi_worker_avg_rt`: 平均响应时间
-- `uwsgi_worker_tx`: 发送字节数
-- `uwsgi_worker_rx`: 接收字节数
-- `uwsgi_worker_qlen`: 队列长度
-- `uwsgi_worker_qlen_errors`: 队列错误数
-- `uwsgi_worker_qlen_max`: 最大队列长度
-- `uwsgi_worker_qlen_max_errors`: 最大队列错误数
+**基础指标**:
+- 系统状态: 监听队列、信号队列、负载、进程信息
+- 版本信息: uWSGI 版本标识
 
-### 应用指标 (5个)
-- `uwsgi_app_requests`: 应用请求数
-- `uwsgi_app_exceptions`: 应用异常数
-- `uwsgi_app_startup_time`: 启动时间
-- `uwsgi_app_master_pid`: 主进程PID
-- `uwsgi_app_worker_pid`: Worker进程PID
+**Worker 指标**:
+- 请求统计: 总请求数、异常数、增量请求
+- 性能指标: 平均响应时间、运行时间
+- 资源使用: RSS/VSZ 内存、网络收发字节
+- 状态监控: 运行状态、忙碌状态、接受请求状态
+- 生命周期: 重启次数、超时终止次数、最后启动时间
 
-### 缓存指标 (3个)
-- `uwsgi_cache_keys`: 缓存键数量
-- `uwsgi_cache_hits`: 缓存命中数
-- `uwsgi_cache_misses`: 缓存未命中数
+**应用指标**:
+- 应用统计: 请求数、异常数、启动时间
+- 环境信息: Python 版本、虚拟环境、脚本路径
 
-### 锁指标 (1个)
-- `uwsgi_locks_count`: 锁数量
+### 2. 配置管理系统
+支持四种配置方式，优先级从高到低：
 
-### 连接指标 (2个)
-- `uwsgi_connection_errors`: 连接错误数
-- `uwsgi_connection_timeout`: 连接超时数
+1. **命令行参数**: 最高优先级，直接覆盖其他配置
+2. **指定配置文件**: `-config` 参数指定的文件
+3. **默认配置文件**: 自动加载 `config/example.yaml`
+4. **程序默认值**: 最低优先级，确保系统可用
 
-## 使用方式
+**混合配置特性**:
+- 自动加载默认配置
+- 命令行参数覆盖配置文件
+- 支持 YAML 和 JSON 格式
+- 配置验证和错误提示
+
+### 3. 连接和错误处理
+**uWSGI 客户端特性**:
+- 多协议支持: Unix socket、TCP、HTTP
+- 自动类型检测: 智能识别 socket 类型
+- 连接重试: 最多 3 次重试，间隔 100ms
+- 超时控制: 可配置的连接和读取超时
+- 响应限制: 最大 5MB 响应大小限制
+
+**错误处理系统**:
+- 结构化错误: 类型、代码、消息、上下文
+- 严重程度分级: Critical、High、Medium、Low
+- 可重试判断: 自动识别可重试错误
+- 路径清理: 自动清理敏感路径信息
+- 堆栈跟踪: 安全的堆栈信息记录
+
+## 部署和使用方案
 
 ### 1. 快速开始
 ```bash
-# 编译
+# 克隆和构建
+git clone <repository>
+cd uos_uwsgi_exporter
 make build
 
-# 运行（使用默认配置）
+# 运行（自动加载默认配置）
 ./uos_uwsgi_exporter
 
-# 指定uWSGI socket
-./uos_uwsgi_exporter -sockets "/tmp/uwsgi.sock"
+# 指定 uWSGI socket
+./uos_uwsgi_exporter -sockets "/tmp/uwsgi.sock,127.0.0.1:8000"
 ```
 
-### 2. 配置文件
+### 2. 配置文件示例
 ```yaml
+# 服务器配置
+server:
+  address: "0.0.0.0"
+  port: 9070
+  metrics_path: "/metrics"
+
+# uWSGI 连接配置
 uwsgi:
   sockets:
-    - "/tmp/uwsgi.sock"
-    - "127.0.0.1:8000"
-  
+    - "/tmp/uwsgi.sock"           # Unix socket
+    - "127.0.0.1:8000"           # TCP socket
   socket_types:
     "/tmp/uwsgi.sock": "unix"
     "127.0.0.1:8000": "tcp"
+
+# 日志配置
+logging:
+  level: "info"
+  file: "/var/log/uwsgi-exporter.log"
+
+# 限流配置
+rate_limit:
+  requests_per_second: 100
 ```
 
 ### 3. 访问端点
-- **指标**: http://localhost:9070/metrics
-- **健康检查**: http://localhost:9070/healthz
-- **着陆页**: http://localhost:9070/
+- **指标页面**: http://localhost:9070/metrics
+- **健康检查**: http://localhost:9070/healthz  
+- **着陆页**: http://localhost:9070/ (美观的 HTML 界面)
 
-## 部署建议
+### 4. Docker 部署
+```bash
+# 构建镜像
+make docker-build
 
-### 1. 开发环境
-- 使用 `config/example.yaml` 配置
-- 启用调试日志
-- 使用测试脚本验证功能
+# 运行容器
+docker run -d -p 9070:9070 uos_uwsgi_exporter
+```
 
-### 2. 生产环境
-- 使用 `config/example.yaml` 配置
-- 配置适当的日志级别
-- 设置监控和告警
-- 使用Docker或系统服务部署
+## 监控集成建议
 
-### 3. 监控集成
-- 配置Prometheus抓取
-- 创建Grafana仪表板
-- 设置关键指标告警
-- 监控exporter自身状态
+### 1. Prometheus 配置
+```yaml
+scrape_configs:
+  - job_name: 'uwsgi'
+    static_configs:
+      - targets: ['localhost:9070']
+    scrape_interval: 15s
+```
 
-## 后续改进方向
+### 2. 关键告警规则
+```yaml
+groups:
+  - name: uwsgi_alerts
+    rules:
+      - alert: UWSGIHighListenQueue
+        expr: uwsgi_listen_queue > 100
+        for: 5m
+        annotations:
+          summary: "uWSGI listen queue is high"
+          
+      - alert: UWSGIWorkerDown
+        expr: uwsgi_worker_status == 0
+        for: 2m
+        annotations:
+          summary: "uWSGI worker is down"
+```
+
+### 3. Grafana 仪表板
+项目提供了完整的 Grafana 仪表板示例 (`config/uwsgi-sample-dashboard.json`)，包含：
+- 系统概览面板
+- Worker 性能监控
+- 应用请求统计
+- 缓存性能分析
+- 错误和异常监控
+
+## 性能优化建议
+
+### 1. 收集器调优
+- **并发数控制**: 根据 uWSGI 实例数量调整 `max_concurrency`
+- **超时设置**: 合理设置 `socket_timeout` 和 `collection_timeout`
+- **限流配置**: 根据 Prometheus 抓取频率调整 `rate_limit`
+
+### 2. 资源监控
+- **内存使用**: 监控 exporter 自身内存占用
+- **收集时间**: 关注指标收集耗时
+- **错误率**: 监控连接错误和超时情况
+
+## 后续发展方向
 
 ### 1. 功能增强
-- **更多指标**: 支持更多uWSGI特性
-- **指标聚合**: 提供预聚合指标
-- **历史数据**: 支持指标历史趋势
-- **告警集成**: 内置告警规则
+- **更多指标**: 支持 uWSGI 新特性和插件指标
+- **指标聚合**: 提供预聚合和统计指标
+- **历史趋势**: 支持指标历史数据存储
+- **智能告警**: 基于机器学习的异常检测
 
-### 2. 性能优化
-- **并发收集**: 支持更多并发连接
-- **缓存机制**: 指标缓存和去重
-- **批量处理**: 批量指标收集
-- **资源优化**: 内存和CPU使用优化
+### 2. 运维支持
+- **配置热重载**: 支持运行时配置更新
+- **集群模式**: 支持多实例集群部署
+- **服务发现**: 集成服务发现机制
+- **API 接口**: 提供 RESTful API 管理接口
 
-### 3. 运维支持
-- **配置热重载**: 支持配置热更新
-- **健康检查**: 更详细的健康状态
-- **指标验证**: 指标数据完整性检查
-- **故障诊断**: 自动故障诊断和修复
+### 3. 生态集成
+- **云原生**: 更好的 Kubernetes 集成
+- **服务网格**: Istio/Linkerd 集成支持
+- **APM 集成**: 与应用性能监控工具集成
+- **日志关联**: 与日志系统深度集成
 
-### 4. 扩展性
-- **插件系统**: 支持第三方指标插件
-- **多协议**: 支持更多监控协议
-- **集群支持**: 支持集群部署和负载均衡
-- **API接口**: 提供REST API接口
+## 项目总结
 
-## 总结
+经过全面的代码梳理和功能完善，uos_uwsgi_exporter 已经成为一个：
 
-经过本次代码梳理和完善，uWSGI Exporter 项目已经具备了：
+### ✅ 生产就绪的监控解决方案
+- **稳定性**: 完善的错误处理和重试机制
+- **性能**: 高效的并发收集和内存管理
+- **可观测性**: 丰富的自监控指标
+- **易用性**: 简洁的配置和部署方式
 
-1. **完整的架构**: 模块化、可扩展的代码结构
-2. **全面的指标**: 覆盖uWSGI各个方面的监控指标
-3. **稳定的功能**: 完善的错误处理和测试覆盖
-4. **良好的文档**: 详细的使用说明和配置指南
-5. **生产就绪**: 支持生产环境部署和运维
+### ✅ 技术先进的代码架构
+- **模块化设计**: 清晰的职责分离和接口抽象
+- **代码质量**: 完整的测试覆盖和文档说明
+- **扩展性**: 支持功能扩展和定制开发
+- **安全性**: 路径信息清理和访问控制
 
-项目现在可以有效地监控uWSGI应用服务器，为运维团队提供全面的性能指标和运行状态信息，是一个成熟、可靠的监控解决方案。 
+### ✅ 完整的生态系统
+- **文档齐全**: 详细的使用说明和配置指南
+- **部署支持**: Docker、systemd、Makefile 全套支持
+- **监控集成**: Prometheus、Grafana 完整集成
+- **社区友好**: 开源协议和贡献指南
+
+该项目为 uWSGI 应用服务器提供了专业级的监控解决方案，能够有效帮助运维团队及时发现性能问题、优化系统配置、保障服务稳定性，是一个值得信赖的生产环境工具。
