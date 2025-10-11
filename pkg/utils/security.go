@@ -5,7 +5,9 @@ package utils
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // SecurityUtils 安全工具类
@@ -48,4 +50,46 @@ func NewSecurityUtils() *SecurityUtils {
 	}
 
 	return su
+}
+
+// SanitizePath 清理路径中的敏感信息
+func (su *SecurityUtils) SanitizePath(path string) string {
+	if path == "" {
+		return ""
+	}
+
+	// 首先处理家目录路径
+	if su.homeDir != "" && strings.HasPrefix(path, su.homeDir) {
+		relativePath := strings.TrimPrefix(path, su.homeDir)
+		if relativePath == "" || relativePath == "/" {
+			return "~"
+		}
+		return "~" + relativePath
+	}
+
+	// 处理工作目录路径
+	if su.workDir != "" && strings.HasPrefix(path, su.workDir) {
+		relativePath := strings.TrimPrefix(path, su.workDir)
+		if relativePath == "" || relativePath == "/" {
+			return "."
+		}
+		return "." + relativePath
+	}
+
+	// 使用正则表达式清理敏感路径
+	sanitized := path
+	for _, pattern := range su.sensitivePatterns {
+		if pattern.MatchString(sanitized) {
+			// 匹配到敏感路径，替换为[REDACTED]/并保留剩余部分
+			sanitized = pattern.ReplaceAllString(sanitized, "[REDACTED]/")
+			break // 只替换第一个匹配的敏感路径
+		}
+	}
+
+	// 如果路径被完全清理，只保留文件名
+	if sanitized != path && !strings.Contains(sanitized, "/") {
+		sanitized = filepath.Base(path)
+	}
+
+	return sanitized
 }
