@@ -165,3 +165,27 @@ func (su *SecurityUtils) SanitizeStackTrace(stackTrace string) string {
 
 	return strings.Join(lines, "\n")
 }
+
+// MaskEmail 屏蔽邮箱地址
+func (su *SecurityUtils) MaskEmail(email string) string {
+	if email == "" || !strings.Contains(email, "@") {
+		return email
+	}
+
+	parts := strings.Split(email, "@")
+	if len(parts) != 2 {
+		return email
+	}
+
+	username := parts[0]
+	domain := parts[1]
+
+	// 屏蔽用户名部分
+	if len(username) <= 3 {
+		return "***@" + domain
+	}
+
+	// 保留第一个和最后一个字符，中间用*填充
+	maskedUsername := username[:1] + strings.Repeat("*", len(username)-2) + username[len(username)-1:]
+	return maskedUsername + "@" + domain
+}
