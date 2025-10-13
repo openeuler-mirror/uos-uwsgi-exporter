@@ -93,3 +93,40 @@ func (su *SecurityUtils) SanitizePath(path string) string {
 
 	return sanitized
 }
+
+// SanitizeErrorMessage 清理错误消息中的敏感信息
+func (su *SecurityUtils) SanitizeErrorMessage(message string) string {
+	if message == "" {
+		return ""
+	}
+
+	// 定义敏感关键词模式
+	sensitivePatterns := []string{
+		`(?i)password\s*[:=]\s*\S+`,        // password: xxx
+		`(?i)passwd\s*[:=]\s*\S+`,          // passwd: xxx
+		`(?i)pwd\s*[:=]\s*\S+`,             // pwd: xxx
+		`(?i)token\s*[:=]\s*\S+`,           // token: xxx
+		`(?i)secret\s*[:=]\s*\S+`,          // secret: xxx
+		`(?i)api[_-]?key\s*[:=]\s*\S+`,     // api_key: xxx
+		`(?i)access[_-]?key\s*[:=]\s*\S+`,  // access_key: xxx
+		`(?i)private[_-]?key\s*[:=]\s*\S+`, // private_key: xxx
+		`(?i)auth\s*[:=]\s*\S+`,            // auth: xxx
+		`(?i)bearer\s+\S+`,                 // Bearer token
+		`(?i)basic\s+\S+`,                  // Basic auth
+		`mongodb://\S+:\S+@`,               // MongoDB URI with credentials
+		`mysql://\S+:\S+@`,                 // MySQL URI with credentials
+		`postgres://\S+:\S+@`,              // PostgreSQL URI with credentials
+		`redis://\S+:\S+@`,                 // Redis URI with credentials
+	}
+
+	sanitized := message
+	for _, pattern := range sensitivePatterns {
+		re := regexp.MustCompile(pattern)
+		sanitized = re.ReplaceAllString(sanitized, "[REDACTED]")
+	}
+
+	// 清理路径信息
+	sanitized = su.SanitizePath(sanitized)
+
+	return sanitized
+}
