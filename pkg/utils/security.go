@@ -189,3 +189,30 @@ func (su *SecurityUtils) MaskEmail(email string) string {
 	maskedUsername := username[:1] + strings.Repeat("*", len(username)-2) + username[len(username)-1:]
 	return maskedUsername + "@" + domain
 }
+
+// MaskIP 屏蔽IP地址
+func (su *SecurityUtils) MaskIP(ip string) string {
+	if ip == "" {
+		return ""
+	}
+
+	// 检查是否为IPv4
+	if strings.Contains(ip, ".") {
+		parts := strings.Split(ip, ".")
+		if len(parts) == 4 {
+			// 只显示最后一段
+			return "*.*.*." + parts[3]
+		}
+	}
+
+	// 检查是否为IPv6
+	if strings.Contains(ip, ":") {
+		parts := strings.Split(ip, ":")
+		if len(parts) > 2 {
+			// 只显示最后一段
+			return "*:*:" + parts[len(parts)-1]
+		}
+	}
+
+	return ip
+}
