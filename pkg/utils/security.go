@@ -130,3 +130,38 @@ func (su *SecurityUtils) SanitizeErrorMessage(message string) string {
 
 	return sanitized
 }
+
+// SanitizeStackTrace 清理堆栈跟踪中的敏感信息
+func (su *SecurityUtils) SanitizeStackTrace(stackTrace string) string {
+	if stackTrace == "" {
+		return ""
+	}
+
+	lines := strings.Split(stackTrace, "\n")
+	for i, line := range lines {
+		// 清理包含文件路径的行
+		if strings.Contains(line, ".go:") || strings.Contains(line, ".py:") || strings.Contains(line, ".js:") {
+			// 使用正则表达式匹配文件路径
+			pathRegex := regexp.MustCompile(`([^\s]+[/\\][^\s]+\.(?:go|py|js)):(\d+)`)
+			lines[i] = pathRegex.ReplaceAllStringFunc(line, func(match string) string {
+				parts := strings.Split(match, ":")
+				if len(parts) >= 2 {
+					filePath := parts[0]
+					lineNum := parts[1]
+
+					// 如果是Go标准库路径，保持不变
+					if strings.Contains(filePath, "/go/src/") || strings.Contains(filePath, "/usr/local/go/") {
+						return match
+					}
+
+					// 清理路径
+					cleanPath := su.SanitizePath(filePath)
+					return cleanPath + ":" + lineNum
+				}
+				return match
+			})
+		}
+	}
+
+	return strings.Join(lines, "\n")
+}
