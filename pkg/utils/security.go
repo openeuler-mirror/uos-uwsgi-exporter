@@ -267,3 +267,46 @@ func (su *SecurityUtils) ExtractFilename(path string) string {
 
 	return filename
 }
+
+// 全局安全工具实例
+var globalSecurityUtils = NewSecurityUtils()
+
+// SanitizePath 使用全局实例清理路径
+func SanitizePath(path string) string {
+	return globalSecurityUtils.SanitizePath(path)
+}
+
+// SanitizeErrorMessage 使用全局实例清理错误消息
+func SanitizeErrorMessage(message string) string {
+	return globalSecurityUtils.SanitizeErrorMessage(message)
+}
+
+// SanitizeStackTrace 使用全局实例清理堆栈跟踪
+func SanitizeStackTrace(stackTrace string) string {
+	return globalSecurityUtils.SanitizeStackTrace(stackTrace)
+}
+
+// HashSensitiveData 使用全局实例哈希敏感数据
+func HashSensitiveData(data string) string {
+	return globalSecurityUtils.HashSensitiveData(data)
+}
+
+// MaskEmail 使用全局实例屏蔽邮箱
+func MaskEmail(email string) string {
+	return globalSecurityUtils.MaskEmail(email)
+}
+
+// MaskIP 使用全局实例屏蔽IP地址
+func MaskIP(ip string) string {
+	return globalSecurityUtils.MaskIP(ip)
+}
+
+// IsSensitivePath 使用全局实例判断敏感路径
+func IsSensitivePath(path string) bool {
+	return globalSecurityUtils.IsSensitivePath(path)
+}
+
+// ExtractFilename 使用全局实例安全提取文件名
+func ExtractFilename(path string) string {
+	return globalSecurityUtils.ExtractFilename(path)
+}
