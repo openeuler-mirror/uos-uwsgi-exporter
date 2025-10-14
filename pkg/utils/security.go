@@ -230,3 +230,40 @@ func (su *SecurityUtils) HashSensitiveData(data string) string {
 	// 返回完整的32字节哈希的十六进制表示（64个字符）
 	return hex.EncodeToString(hash[:])
 }
+
+// IsSensitivePath 判断是否为敏感路径
+func (su *SecurityUtils) IsSensitivePath(path string) bool {
+	if path == "" {
+		return false
+	}
+
+	// 检查是否在敏感路径前缀列表中
+	for _, pattern := range su.sensitivePatterns {
+		if pattern.MatchString(path) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// ExtractFilename 安全地提取文件名
+func (su *SecurityUtils) ExtractFilename(path string) string {
+	if path == "" {
+		return ""
+	}
+
+	// 使用filepath.Base提取文件名
+	filename := filepath.Base(path)
+
+	// 如果提取后仍然是路径（特殊情况），进一步清理
+	if strings.Contains(filename, "/") || strings.Contains(filename, "\\") {
+		// 递归提取直到得到纯文件名
+		parts := strings.Split(filename, "/")
+		if len(parts) > 0 {
+			filename = parts[len(parts)-1]
+		}
+	}
+
+	return filename
+}
