@@ -4,6 +4,8 @@
 package utils
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -215,4 +217,16 @@ func (su *SecurityUtils) MaskIP(ip string) string {
 	}
 
 	return ip
+}
+
+// HashSensitiveData 对敏感数据进行哈希处理
+func (su *SecurityUtils) HashSensitiveData(data string) string {
+	if data == "" {
+		return ""
+	}
+
+	// 使用SHA-256哈希
+	hash := sha256.Sum256([]byte(data))
+	// 返回完整的32字节哈希的十六进制表示（64个字符）
+	return hex.EncodeToString(hash[:])
 }
