@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"uos_uwsgi_exporter/pkg/utils"
 )
 
 // ErrorType 错误类型枚举
@@ -230,9 +231,11 @@ func NewSystemError(operation string, cause error) *StructuredError {
 
 // NewFileError 创建安全的文件操作错误（自动清理路径信息）
 func NewFileError(operation, filePath string, cause error) *StructuredError {
+	// 使用新的安全工具进行路径脱敏
+	safePath := utils.SafeFilePath(filePath)
 	err := WrapSafe(cause, ErrorTypeSystem, "FILE_ERROR", fmt.Sprintf("File operation failed: %s", operation))
 	err.WithOperation(operation)
-	err.WithContext("file", SanitizePath(filePath))
+	err.WithContext("file", safePath)
 	err.Severity = SeverityMedium
 	err.Retryable = false
 	return err
@@ -242,14 +245,17 @@ func NewFileError(operation, filePath string, cause error) *StructuredError {
 func NewConfigFileError(filePath string, cause error) *StructuredError {
 	var message string
 	if cause != nil {
-		// 清理原始错误消息中的路径信息
-		message = fmt.Sprintf("Configuration file error: %s", SanitizeErrorMessage(cause.Error()))
+		// 使用新的安全工具清理错误消息中的路径信息
+		safeErrorMsg := utils.SafeErrorMessage(cause.Error())
+		message = fmt.Sprintf("Configuration file error: %s", safeErrorMsg)
 	} else {
 		message = "Configuration file not found"
 	}
 
+	// 使用新的安全工具进行路径脱敏
+	safePath := utils.SafeFilePath(filePath)
 	err := WrapSafe(cause, ErrorTypeConfig, "CONFIG_FILE_ERROR", message)
-	err.WithContext("config_file", SanitizePath(filePath))
+	err.WithContext("config_file", safePath)
 	err.Severity = SeverityHigh
 	err.Retryable = false
 	return err
