@@ -442,11 +442,17 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// GetConfigSummary 获取配置摘要信息
+// GetConfigSummary 获取配置摘要信息（包含安全脱敏）
 func (c *Config) GetConfigSummary() string {
+	// 脱敏socket路径
+	sanitizedSockets := make([]string, len(c.Sockets))
+	for i, socket := range c.Sockets {
+		sanitizedSockets[i] = utils.SanitizePath(socket)
+	}
+
 	return fmt.Sprintf(
 		"Address: %s, Port: %d, MetricsPath: %s, LogLevel: %s, RateLimit: %d, Sockets: %v",
-		c.Address, c.Port, c.MetricsPath, c.LogLevel, c.RateLimit, c.Sockets,
+		c.Address, c.Port, c.MetricsPath, c.LogLevel, c.RateLimit, sanitizedSockets,
 	)
 }
 
